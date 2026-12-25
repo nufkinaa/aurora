@@ -12,6 +12,11 @@ import { available } from "../offline.js";
 // theirs. `to`: where "Try it" goes; without it there is nothing to press.
 const NOW = [
   {
+    title: "Downloads have their real page",
+    what: "A poster on Downloads opens the movie's or the show's own page, with its picture, its story and all its episodes. It works without internet too.",
+    to: "#/downloads",
+  },
+  {
     title: "A character for every mood",
     what: "Happy, Chill, Cozy, Cheeky, Angry, Dreamy, Neon or Movie night: pick a mood, then your face. Fifty are new, from a boxing kangaroo to a cow that meditates.",
     to: "#/you",
@@ -20,13 +25,9 @@ const NOW = [
     title: "Your episode, at a glance",
     what: "On a show's page the one you stopped in says You're here, or Up next when you finished the one before it. A small play mark before the length says that an episode is downloaded.",
   },
-  {
-    title: "Trailers on the iPad",
-    what: "What Home suggests plays its trailer after a few seconds, on a tablet as on a computer, without sound until you turn it on. Settings, Watching turns them off.",
-    to: "#/",
-  },
 ];
 const EARLIER = [
+  { title: "Trailers on the iPad", what: "What Home suggests plays its trailer after a few seconds, on a tablet as on a computer, without sound until you turn it on. Settings, Watching turns them off.", to: "#/" },
   { title: "Your movie goes on where it was", what: "After a power cut or a crash it goes back about five seconds, not half a minute. A line that drops or a drive that goes away for a moment no longer spoils what you're watching." },
   { title: "Search finds what you mean", what: "A number written as a word, a wrong year, a name in another language, or Hebrew typed with the keyboard still on English: Aurora understands. You can also ask in your own words.", to: "#/search" },
   { title: "Together, and in step", what: "Who joins a movie comes in right where the others are, and one slow screen no longer stops everybody again and again.", to: "#/group" },

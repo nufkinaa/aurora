@@ -283,6 +283,7 @@ onMessage("child_mode", (msg) => {
     onMessage("welcome", () => {
       deliver();
       offline.backfillExtras().catch(() => {});
+      look.then((ui) => ui.keepPages(6000)).catch(() => {});
       carryOn();
     });
   }).catch(() => {});

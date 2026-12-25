@@ -4,7 +4,7 @@
 const net = require("node:net");
 const { suite, DESKTOP } = require("./helpers");
 const { answer, inside } = require("./support/door");
-const { controlled, save, card, plays, assert } = require("./support/saving");
+const { controlled, save, card, playCard, assert } = require("./support/saving");
 
 const ui = suite({
   setup: async (srv) => {
@@ -33,8 +33,7 @@ const opened = async (context, srv) => {
   await page.goto(`${srv.url}/`, { waitUntil: "domcontentloaded" });
   await card(page, "Test Film One").waitFor({ timeout: 15000 });
   assert.equal(await page.locator(".door").count(), 0, "no password is asked for");
-  await card(page, "Test Film One").click();
-  await plays(page);
+  await playCard(page, "Test Film One");
 };
 
 ui.test("no connection: it comes up as whoever is signed in, and the film plays", async ({ srv, profiles }) => {

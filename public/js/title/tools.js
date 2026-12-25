@@ -8,7 +8,7 @@ import { openMenu } from "../menu.js";
 import { canList, inMyList, loadMyList, setInMyList } from "../mylist.js";
 import { canRecommend, openRecommend } from "../recommend.js";
 import * as offline from "../offline.js";
-import { pctOf, words } from "../offlineUi.js";
+import { pctOf, words, removeCopies } from "../offlineUi.js";
 import { lookOf, onDownloads, pressDownload } from "../offlineButtons.js";
 import { openChooser } from "../offlineChoose.js";
 import { askWish, wishFor, onWishes, removeWish } from "../offlineWish.js";
@@ -61,6 +61,11 @@ export const toolRow = (ctx) => {
   const canSave = offline.available() && !isChild(); // (Children mode has no downloads)
   const list = tool(icons.plus, "My List", { "data-ui": "detail.mylist", onclick: when((e, t) => { setInMyList(asItem(t), !inMyList(asItem(t)), { quiet: true }).then(paint); paint(); }) });
   const down = canSave && tool(icons.download, "Download", { "data-ui": "detail.offline", onclick: when(async (e, t) => {
+    if (t.isShow && t.away) {
+      const ids = t.seasons.flatMap((s) => s.episodes).filter((ep) => ep.local).map((ep) => ep.local.id);
+      const all = ids.length === 1 ? "1 episode" : `${ids.length} episodes`;
+      return openMenu(down, [{ icon: icons.trash, label: "Remove from this device", sub: all, ui: "download.remove", do: () => removeCopies(ids, `Removed ${all} of ${t.title}`) }], { label: t.title, title: t.title, keys: keys(e) });
+    }
     if (t.isShow) return openChooser({ title: t.title, id: t.lib && t.lib.id, imdbId: t.imdbId, poster: t.poster, seasons: t.seasons }, { from: ctx.place().ep ? { season: ctx.place().ep.season, episode: ctx.place().ep.episode } : null });
     if (t.lib) return pressDownload(t.lib, down);
     const w = wishFor({ type: "movie", imdbId: t.imdbId });
@@ -79,13 +84,15 @@ export const toolRow = (ctx) => {
     const listed = inMyList(item);
     list.show(listed ? icons.check : icons.plus, "My List", listed);
     list.setAttribute("aria-pressed", String(listed));
-    list.disabled = !canList(item);
+    list.disabled = !!t.away || !canList(item);
     const word = wordFor(starsOf(t));
     rateIt.show(word ? word.icon : icons.thumb, word ? word.label : "Rate", false);
     rateIt.classList.toggle("mine", !!word);
-    share.disabled = !canRecommend(item);
+    rateIt.disabled = !!t.away;
+    share.disabled = !!t.away || !canRecommend(item);
+    more.disabled = !!t.away && !ctx.place().resume;
     if (down) {
-      const s = t.lib && !t.isShow ? lookOf(t.lib.id) : { st: null };
+      const s = t.isShow ? { st: t.away ? "saved" : null } : t.lib ? lookOf(t.lib.id) : { st: null };
       const wished = !t.isShow && !t.lib && !!wishFor({ type: "movie", imdbId: t.imdbId });
       down.show(s.st === "saved" ? icons.check : icons.download, wished ? "When ready" : shortly(s), s.st === "saved");
       down.setAttribute("aria-label", wished ? "Downloads when it's ready" : s.st ? `Download: ${words(s.st, s.pct, s.why)}` : "Download to this device");

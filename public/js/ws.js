@@ -212,14 +212,14 @@ const showOfflineBanner = () => {
   dispatchEvent(new Event("aurora-net-off")); // (posters that can't play now rest: offlineUi.js)
   bannerPlace();
 };
-// Over something that plays from this device the line has nothing to say, and Downloads says it
-// itself. Set on each change of screen; a body:has() rule cost every scroll of Home style work.
+// Over something that plays from this device the line has nothing to say; Downloads, and the page of a
+// title opened from it, say it themselves. Set on each change of screen; a body:has() rule cost every scroll of Home style work.
 const bannerPlace = () => {
   const b = document.getElementById(BANNER_ID);
   if (!b) return;
   const there = /^#\/(downloads|saved)(?![\w-])/.test(location.hash);
   b.toggleAttribute("data-there", there);
-  b.hidden = (there && b.dataset.why === "line") || /^#\/play\/.*[?&](offline|local)=1/.test(location.hash);
+  b.hidden = (there && b.dataset.why === "line") || /^#\/(play|movie|show)\/.*[?&](offline|local|here)=1/.test(location.hash);
 };
 window.addEventListener("aurora-route-start", bannerPlace);
 window.addEventListener("hashchange", bannerPlace);

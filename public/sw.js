@@ -487,17 +487,27 @@ self.addEventListener("fetch", (e) => {
   // outside share one path: which one it is stands in `u`.)
   const otherSize = async (at) => {
     const which = (at.search.match(/[?&](u=[^&]*)/) || [])[1];
-    const c = await caches.open(IMG);
-    const k = (await c.keys()).find((r) => { const [path, q = ""] = r.url.slice(at.origin.length).split("?"); return path === at.pathname && (which ? q.split("&").includes(which) : true); });
-    return k ? c.match(k) : undefined;
+    for (const name of [IMG, MEDIA]) {
+      const c = await caches.open(name);
+      const k = (await c.keys()).find((r) => { const [path, q = ""] = r.url.slice(at.origin.length).split("?"); return path === at.pathname && (which ? q.split("&").includes(which) : true); });
+      if (k) return c.match(k);
+    }
   };
   if (p.startsWith("/img/")) {
     e.respondWith(
-      caches.open(IMG).then((c) => c.match(req)).then((hit) => {
+      caches.open(IMG).then((c) => c.match(req)).then(async (hit) => {
         // A cached poster is good for a week (the server says the same in its
         // own Cache-Control). Older than that it is fetched again, so a cover
         // the metadata refresh replaced does show up. Offline, a stale hit still beats no picture.
         if (hit && !imgStale(hit)) return hit;
+        // (kept with the page of a copy on this device: there at once, whatever the line does; an old one
+        // is asked for behind it)
+        const beside = await caches.open(MEDIA);
+        const own = await beside.match(req);
+        if (own) {
+          if (imgStale(own)) e.waitUntil(fetch(req).then((res) => (res.ok ? beside.put(req, res) : null)).catch(() => {}));
+          return own;
+        }
         return fetch(req)
           .then(answered)
           .then((res) => {

@@ -72,9 +72,10 @@ ui.test("phone: a reload in the middle of a save — it carries on by itself fro
     assert.ok(again.length <= 20 - before + 3, `${again.length} parts asked after the reload for ${20 - before} missing`);
     await context.unroute("**/stream/video/**");
     // played from the device, network cut: far ahead and back
-    await go("#/saved", '[data-ui="saved.play"]');
+    await go("#/saved", '[data-ui="saved.open"]');
     await context.setOffline(true);
-    await page.locator('[data-ui="saved.play"]').first().click();
+    await page.locator('[data-ui="saved.open"]').first().click();
+    await page.locator('[data-ui="detail.play"]').click();
     await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 0.5 && /\/offline\/media\//.test(v.currentSrc); }, null, { timeout: 30000 });
     const seeks = await page.evaluate(async () => {
       const v = document.querySelector(".player video");
@@ -111,7 +112,7 @@ ui.test("desktop, the cache (as Safari and Firefox save): the line drops in the 
     await until(async () => /Test Film One[\s\S]*Waiting for the connection/.test(await row.innerText()), "the line says what it waits for");
     down = false; // the line is back
     await until(async () => !!(await savedRecord(page, film.id)), "the save to carry on and finish", 60000);
-    await page.waitForSelector('.downloads .card[data-ui="saved.play"]');
+    await page.waitForSelector('.downloads .card[data-ui="saved.open"]');
     assert.equal(await row.count(), 0);
     assert.equal(await partCount(page), 20);
     assert.equal((await savedRecord(page, film.id)).store, "cache");
@@ -139,8 +140,9 @@ ui.test("phone: minutes watched after a cold start with no server are kept for t
     await context.setOffline(true);
     const plane = await open(srv, profile, PHONE, { context, set: PARTS });
     await plane.page.goto(`${srv.url}/`, { waitUntil: "domcontentloaded" });
-    await plane.page.waitForSelector('[data-ui="saved.play"]', { timeout: 30000 });
-    await plane.page.locator('[data-ui="saved.play"]').first().click();
+    await plane.page.waitForSelector('[data-ui="saved.open"]', { timeout: 30000 });
+    await plane.page.locator('[data-ui="saved.open"]').first().click();
+    await plane.page.locator('[data-ui="detail.play"]').click();
     await plane.page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 0.5; }, null, { timeout: 30000 });
     await plane.page.evaluate(() => { document.querySelector(".player video").currentTime = 30; });
     await plane.page.waitForTimeout(6000);
@@ -156,7 +158,7 @@ ui.test("phone: minutes watched after a cold start with no server are kept for t
     const kid = await srv.api.createProfile(`K${Date.now().toString(36).slice(-5)}`, { open: true, kids: { maxAge: 7 } });
     const kidPage = await open(srv, kid, PHONE, { context, set: PARTS });
     await kidPage.go("#/downloads", ".downloads .empty");
-    assert.equal(await kidPage.page.locator('.downloads [data-ui="saved.play"]').count(), 0, "the kids profile sees no grown-up's copy");
+    assert.equal(await kidPage.page.locator('.downloads [data-ui="saved.open"]').count(), 0, "the kids profile sees no grown-up's copy");
     await kidPage.go(`#/play/${film.id}?offline=1`, "#app .screen");
     await kidPage.page.waitForTimeout(1500);
     assert.ok(!/#\/play\//.test(kidPage.page.url()), "and cannot play it by its address");
@@ -327,7 +329,7 @@ ui.test("in the player: the gear has Download: one press, the size, and the line
   }
 });
 
-const COPY = '.downloads .card[data-ui="saved.play"]';
+const COPY = '.downloads .card[data-ui="saved.open"]';
 ui.test("a kids profile on the same device: the grown-up's copy is not on its Downloads page — and is still there for the grown-up afterwards", async ({ srv, freshProfile }) => {
   const grown = await freshProfile();
   const kid = await freshProfile({ kids: { maxAge: 7 } });
@@ -391,7 +393,7 @@ ui.test("no connection, calmly: one line that leads to Downloads; what is not he
 
     // a title that IS here: its page opens as ever and says so…
     await to(page, `#/movie/${here}`);
-    await until(() => page.evaluate(() => /Test Film One/.test(document.querySelector("#app .screen")?.innerText || "") && !!document.querySelector('#app [data-ui="saved.rest.play"], #app .title-page [data-ui="detail.play"]')), "the saved film's page");
+    await until(() => page.evaluate(() => /Test Film One/.test(document.querySelector("#app .screen")?.innerText || "") && !!document.querySelector('#app .title-page [data-ui="detail.play"]')), "the saved film's page");
     // …and Play plays the copy on this device — not a player that waits for a server that is not there
     await to(page, `#/play/${here}`);
     await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 0.3; }, null, { timeout: 30000 });

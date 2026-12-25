@@ -56,7 +56,7 @@ export const copyName = (item) => (item && item.showTitle && item.season != null
 
 // ---------- removing, with Undo ----------
 // The copies leave the screen at once; the bytes go when the line with Undo is gone, or when
-// the page is left. leaving(id): is it on its way out? keepCopies(ids): it stays after all.
+// the page is left. leaving(id): is it on its way out?
 const UNDO_MS = 5800; // as long as the line is up (ui.js toast)
 const out = new Map(); // id -> the batch it leaves with
 const outSubs = new Set();
@@ -72,7 +72,7 @@ const settle = async (b) => {
   tellOut();
 };
 if (typeof window !== "undefined") window.addEventListener("pagehide", () => { for (const b of new Set(out.values())) settle(b); });
-export const keepCopies = (ids) => { for (const id of ids) out.delete(id); tellOut(); };
+const keepCopies = (ids) => { for (const id of ids) out.delete(id); tellOut(); };
 export const removeCopies = (ids, say = null) => {
   const b = { ids: [...ids], timer: 0 };
   if (!b.ids.length) return;
@@ -82,18 +82,10 @@ export const removeCopies = (ids, say = null) => {
   if (say) toast(say, null, { label: "Undo", onClick: () => keepCopies(b.ids) });
 };
 
-// The pictures of what is here: the worker keeps every poster it is asked for (sw.js, /img/*),
-// so each is asked for once while there is a connection; after the page settled, one at a time.
-const kept = new Set();
-const keepCover = async (url) => {
-  if (!url || kept.has(url) || navigator.onLine === false || !url.startsWith("/img/")) return;
-  kept.add(url);
-  try { if (!(await caches.match(url))) await fetch(url); } catch { kept.delete(url); }
-};
-const keepCovers = async () => {
-  let n = 0;
-  for (const c of index ? [...index.values()] : []) if (c && c.cover && n++ < 80) await keepCover(c.cover);
-};
+// The page of what is here, for when there is no connection (offlinePage.js): after every change, once
+// it is quiet, and whenever the server is back.
+let quiet = 0;
+export const keepPages = (ms = 1500) => { clearTimeout(quiet); quiet = setTimeout(() => import("./offlinePage.js").then((m) => m.followCopies()).catch(() => {}), ms); };
 
 // ---------- a copy landing: one line says so, with the press that plays it ----------
 const before = new Map(); // id -> { state, title } of the saves seen last time
@@ -102,7 +94,6 @@ export const hush = new Set();
 const auto = new Set(); // the ones "Keep the next episode with me" started
 let note = null; // the last line said, and how many it speaks of
 const landed = (id, title) => {
-  keepCover((copyHere(id) || {}).cover);
   if (hush.has(id) || (location.hash || "").startsWith(`#/play/${id}`)) return;
   if (isChild() && !copyHere(id)) return; // (the parent's)
   const own = auto.delete(id);
@@ -172,7 +163,8 @@ export const start = () => {
   offline.onJobs(() => { if (!timer) timer = setTimeout(() => { timer = 0; watchLandings(); }, 120); });
   whenIndexed().then(() => {
     watchLandings();
-    if (index && index.size) setTimeout(() => (window.requestIdleCallback || ((fn) => fn()))(() => { keepCovers(); }), 6000);
+    if (index && index.size) keepPages(6000);
+    offline.onIndex(() => keepPages());
   });
   offline.smartNext.on((e) => {
     const n = e && e.next;

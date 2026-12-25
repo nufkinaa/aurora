@@ -62,14 +62,14 @@ export const openMore = (anchor, ctx, keys) => {
   const kids = !!(state.profile && state.profile.kids);
   // (a show's versions, and what is wrong with one, are its episodes': their own menus)
   openMenu(anchor, [
-    tvLine(file, from),
+    !t.away && tvLine(file, from),
     place.resume && { icon: icons.replay, label: "Start from the beginning", do: () => ctx.play(ep, { restart: true }), ui: "detail.restart" }, // data-ui
-    !t.isShow && state.profile && { icon: icons.eye, label: seen ? "Mark as not watched" : "Mark as watched", do: () => markWatched(t, [null], !seen, ctx.changed), ui: "detail.watched" }, // data-ui
+    !t.isShow && !t.away && state.profile && { icon: icons.eye, label: seen ? "Mark as not watched" : "Mark as watched", do: () => markWatched(t, [null], !seen, ctx.changed), ui: "detail.watched" }, // data-ui
     "-",
     !t.isShow && ((t.canGet && !kids) || copiesOf(t).length > 1) && { icon: icons.versions, label: "Versions", note: copiesOf(t).length > 1 ? String(copiesOf(t).length) : null, do: () => versions(false), ui: "detail.sources" }, // data-ui
-    !t.isShow && t.lib && canOfferReplace() && { icon: icons.warn, label: COPY_PROBLEM, do: () => openReplaceSheet({ libraryId: t.lib.id, title: t.title, onAll: () => versions(true) }), ui: "detail.replace" }, // data-ui
+    !t.isShow && t.lib && !t.away && canOfferReplace() && { icon: icons.warn, label: COPY_PROBLEM, do: () => openReplaceSheet({ libraryId: t.lib.id, title: t.title, onAll: () => versions(true) }), ui: "detail.replace" }, // data-ui
     "-",
-    file && !kids && { icon: icons.people, label: "Watch together", do: () => askTogether(file, { go: (people) => together(file, from, people.map((p) => p.id)), link: () => together(file, from, []) }), ui: "detail.party" }, // data-ui
+    file && !kids && !t.away && { icon: icons.people, label: "Watch together", do: () => askTogether(file, { go: (people) => together(file, from, people.map((p) => p.id)), link: () => together(file, from, []) }), ui: "detail.party" }, // data-ui
     // (on the picture itself until they have begun it)
     place.begun && t.meta && (t.meta.trailers || []).length > 0 && { icon: icons.clapper, label: "Trailer", do: () => openTrailer(t), ui: "detail.trailer" }, // data-ui
     t.lib && (t.lib.extras || []).length > 0 && { icon: icons.film, label: "Extras", do: () => openExtras(t) },

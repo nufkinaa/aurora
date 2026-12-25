@@ -6,7 +6,7 @@
 // iPhone once said "Preparing on the server" for ever.
 const path = require("path");
 const { suite, DESKTOP, PHONE, assertNoHorizontalOverflow } = require("./helpers");
-const { open, until, press, save, saved, all, job, parts, plays, row, card, menu, assert } = require("./support/saving");
+const { open, until, press, save, saved, all, job, parts, plays, row, card, playCard, menu, assert } = require("./support/saving");
 
 const ui = suite({ server: { preload: [path.join(__dirname, "support", "offline-busy.js")], env: { UI_OFFLINE_BUSY: "1" } } });
 const CUT = [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/, /net::ERR/];
@@ -81,8 +81,7 @@ ui.test("an episode on a phone: its progress, then it plays with the network cut
   await page.waitForFunction(() => /No connection/.test(document.querySelector(".dl-note:not([hidden])")?.innerText || ""));
   assert.equal(await page.locator('[data-ui="downloads.trip"]').isVisible(), false, "nothing is offered that needs a connection");
   await assertNoHorizontalOverflow(page, "no connection");
-  await card(page, "Test Show").click();
-  await plays(page);
+  await playCard(page, "Test Show");
   await context.setOffline(false);
 }));
 
@@ -94,8 +93,7 @@ ui.test("opened from cold with no server: Aurora comes up on Downloads, and what
   const cold = await context.newPage();
   await cold.addInitScript((id) => localStorage.setItem("aurora-profile", id), profile.id);
   await cold.goto(`${srv.url}/`, { waitUntil: "domcontentloaded" });
-  await card(cold, "Test Film One").click({ timeout: 30000 });
-  await plays(cold);
+  await playCard(cold, "Test Film One");
   await context.setOffline(false);
 }));
 
@@ -104,13 +102,17 @@ ui.test("a show is one poster; its episodes come off one by one or all at once, 
   const show = card(page, "Test Show");
   await show.filter({ hasText: "3 episodes" }).waitFor();
   await show.click();
-  await page.click('.modal [aria-label="Remove S1 E2"]');
-  await page.click('.modal .btn:visible:has-text("Undo")');
+  const takeOff = async () => {
+    await page.locator('[data-ep="1x2"] .icon-btn').click();
+    await page.locator(".menu-line", { hasText: "Remove from this device" }).click();
+  };
+  await takeOff();
+  await page.click(".toast-act");
   await page.waitForTimeout(6500);
   assert.equal((await all(page)).length, 3, "Undo kept it");
-  await page.click('.modal [aria-label="Remove S1 E2"]');
+  await takeOff();
   await until(async () => (await all(page)).length === 2, "gone once the Undo has passed");
-  await page.keyboard.press("Escape");
+  await page.goBack();
   await menu(page, show, "Remove them all");
   await show.waitFor({ state: "detached" });
   await page.click(".toast-act");
@@ -200,8 +202,7 @@ ui.test("a reload in the middle: it carries on by itself from what is already he
   assert.equal(await parts(page), 20, "every part, once");
   assert.deepEqual(asked.filter((x) => x.reloaded && x.part < 6), [], "nothing already here is fetched again");
   await context.setOffline(true);
-  await card(page, "Test Film One").click();
-  await plays(page);
+  await playCard(page, "Test Film One");
   const at = await page.evaluate(async () => {
     const v = document.querySelector(".player video");
     await new Promise((r) => { v.addEventListener("seeked", r, { once: true }); v.currentTime = v.duration - 3; });

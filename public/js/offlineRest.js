@@ -2,8 +2,8 @@
 // send the person Home without a word.
 //
 //   unreachable(err)        was that failure "Aurora is out of reach"?
-//   restTitle(screen, …)    a title page: what is known of the title, whether
-//                           it is on this device, and the one button that helps
+//   restTitle(screen, …)    the page of a title that is not on this device (one that is has its
+//                           page: offlinePage.js), and the one button that helps
 //   restPlay(id)            the player's side: the copy on this device plays;
 //                           with none, one calm line and back where you were
 //   restBlank()             a screen that could not be built at all: the same
@@ -12,7 +12,7 @@
 //                           the player opens on an answer the worker kept)
 // Loaded only on those failure paths (a dynamic import).
 import { el, toast, emptyState } from "./ui.js";
-import { state, progressFor, viewer } from "./state.js";
+import { state, viewer } from "./state.js";
 import { navigate, cameFrom } from "./router.js";
 import * as offline from "./offline.js";
 
@@ -22,16 +22,6 @@ import * as offline from "./offline.js";
 export const unreachable = (err) =>
   navigator.onLine === false || !!(err && (err.net || err.timeout || (!err.status && err.name !== "AbortError")));
 
-// what this person holds on this device of a title: the film itself, or a show's episodes in order
-const copiesOf = async (id) => {
-  let list = [];
-  try { list = await offline.listSavedFor(viewer()); } catch {}
-  // (a library id, or — from a catalogue page — the title's IMDb id)
-  const own = list.find((c) => c.id === id || (c.imdbId && c.imdbId === id && c.season == null));
-  if (own) return { film: own, eps: [] };
-  const eps = list.filter((c) => (c.showId === id || (c.imdbId && c.imdbId === id)) && c.season != null && c.episode != null).sort((a, b) => a.season - b.season || a.episode - b.episode);
-  return { film: null, eps };
-};
 // what the app already knows of it without asking anybody
 const known = (id) => {
   const lib = state.library;
@@ -41,26 +31,16 @@ const known = (id) => {
 
 export const restTitle = async (screen, { id, source = "library" } = {}) => {
   const entry = location.hash;
-  const { film, eps } = await copiesOf(id);
-  if (location.hash !== entry || !screen.isConnected) return;
   const k = source === "library" ? known(id) : null;
-  const title = (film && film.title) || (eps[0] && eps[0].showTitle) || (k && k.title) || null;
-  const cover = (film && film.cover) || (eps[0] && eps[0].cover) || (k && k.cover) || null;
-  // the next episode on this device that is not finished (else the first)
-  const next = eps.find((e) => { const p = progressFor(e.id); return !(p && p.finished); }) || eps[0] || null;
-  const here = film || next;
+  const title = (k && k.title) || null;
+  const cover = (k && k.cover) || null;
   const go = (hash) => () => navigate(hash);
-  const text = film
-    ? "It's on this device, so it plays."
-    : eps.length
-      ? `${eps.length === 1 ? "One episode is" : `${eps.length} episodes are`} on this device.`
-      : title ? "It isn't on this device, so it waits for the connection." : "This page waits for the connection.";
+  const text = title ? "It isn't on this device, so it waits for the connection." : "This page waits for the connection.";
   const page = emptyState({
     title: title || "No connection", text, cls: "rest",
     action: [
-      here ? { label: film ? "Play" : `Play S${next.season} E${next.episode}`, ui: "saved.rest.play", onclick: go(`#/play/${here.id}?offline=1`) }
-        : offline.available() ? { label: "What's on this device", ui: "saved.rest.open", onclick: go("#/downloads") } : null,
-      { label: "Try again", ui: "saved.rest.retry", primary: !here && !offline.available(), onclick: go(entry) },
+      offline.available() ? { label: "What's on this device", ui: "saved.rest.open", onclick: go("#/downloads") } : null,
+      { label: "Try again", ui: "saved.rest.retry", primary: !offline.available(), onclick: go(entry) },
     ].filter(Boolean),
   });
   if (cover) {
@@ -103,7 +83,7 @@ export const away = async () => {
 // took care of it (the caller only returns).
 export const restPlay = async (id) => {
   const entry = location.hash;
-  const { film } = await copiesOf(id);
+  const film = (await offline.listSavedFor(viewer()).catch(() => [])).find((c) => c.id === id);
   if (location.hash !== entry) return true;
   if (film) {
     // the copy on this device, in place of the page that could not open

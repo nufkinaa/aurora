@@ -4,6 +4,12 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.21.0 — 2026-12-25
+
+- **What you downloaded has its real page.** On Downloads a poster opens the movie's or the show's own page: the picture, the story, who is in it and every season with its episodes. It works without internet too: what is on this device plays, and the other episodes say that they aren't here. Before, a poster started the movie at once, and a show was a short list.
+- Play there takes the copy on this device, also when you are online. Remove is under Downloaded for a movie, and under an episode's three dots.
+- What you downloaded before this version gets its page by itself, the next time Aurora is open with a connection.
+
 ## 1.20.2 — 2026-12-25
 
 - **Downloads open without internet, also right after you signed in.** Whoever signed in, downloaded a movie and closed Aurora all in one visit was asked for a password the next time, with no connection to check it. Now Aurora knows who you are and opens on Downloads.

@@ -1,7 +1,7 @@
 // The seasons as words, the episodes as rows. Opens at the season and the
 // episode this person is at; a press plays; hold a row, or its three dots, for
 // the rest. Watched ones at the start are folded into one line.
-import { el, icons, keysAt, artUrl, resolveAirStates, fmtAirDate, fmtDuration } from "../ui.js";
+import { el, icons, keysAt, resolveAirStates, fmtAirDate, fmtDuration } from "../ui.js";
 import { state, isChild } from "../state.js";
 import { openMenu } from "../menu.js";
 import { attachHold } from "../hold.js";
@@ -9,11 +9,11 @@ import { land } from "../land.js";
 import * as offline from "../offline.js";
 import { showDownloadPicker, hereWord } from "../downloadPicker.js";
 import { canOfferReplace, openReplaceSheet, COPY_PROBLEM } from "../replaceCopy.js";
-import { progressOf, isWatched, asEpisode, nameOf, lengthOf, airedOf, placeIn } from "./data.js";
+import { progressOf, isWatched, asEpisode, nameOf, lengthOf, airedOf, placeIn, stillOf, isCopy } from "./data.js";
 import { jobOf } from "./get.js";
 import { whenWords, shareOf } from "../onway.js";
 import { markWatched } from "./watched.js";
-import { downloadLine, lookOf, onDownloads } from "../offlineButtons.js";
+import { downloadLine, linesOf, lookOf, onDownloads } from "../offlineButtons.js";
 import { words as saveWords } from "../offlineUi.js";
 import { wishFor, removeWish, onWishes } from "../offlineWish.js";
 import { saveLater } from "./tools.js";
@@ -30,7 +30,7 @@ export const episodeList = (ctx) => {
   const words = el("div", { class: "words", role: "tablist", "aria-label": "Seasons" });
   const dots = el("button", { type: "button", class: "icon-btn focusable", "aria-label": "This season", "aria-haspopup": "menu", "data-ui": "detail.season.open", html: icons.more });
   const list = el("div", { class: "eps", role: "tabpanel" });
-  const node = el("section", { class: "episodes" }, el("div", { class: "seasons" }, words, dots), list);
+  const node = el("section", { class: "episodes" }, el("div", { class: "seasons" }, words, t.away ? null : dots), list);
   let at = null; // the season shown
   let unfolded = false;
 
@@ -47,15 +47,15 @@ export const episodeList = (ctx) => {
     const head = el("div", { class: "ep-head" }, el("b", { dir: "auto" }, nameIn(ep)), ep.overview ? el("p", { dir: "auto" }, ep.overview) : null);
     openMenu(anchor, [
       p && !seen && p.position > 10 && { icon: icons.replay, label: "Start from the beginning", do: () => ctx.play(ep, { restart: true }), ui: "detail.restart" }, // data-ui
-      state.profile && { icon: icons.eye, label: seen ? "Mark as not watched" : "Mark as watched", do: () => mark([ep], !seen), ui: "detail.episode.watched" }, // data-ui
-      state.profile && ep.season > 0 && ep.episode > 1 && { icon: icons.check, label: "Watched up to here", do: () => mark([...earlier, ...aired], true, `Watched up to S${ep.season} E${ep.episode}`), ui: "detail.season.watched" }, // data-ui
+      state.profile && !t.away && { icon: icons.eye, label: seen ? "Mark as not watched" : "Mark as watched", do: () => mark([ep], !seen), ui: "detail.episode.watched" }, // data-ui
+      state.profile && !t.away && ep.season > 0 && ep.episode > 1 && { icon: icons.check, label: "Watched up to here", do: () => mark([...earlier, ...aired], true, `Watched up to S${ep.season} E${ep.episode}`), ui: "detail.season.watched" }, // data-ui
       "-",
-      here ? downloadLine(asEpisode(t, ep), anchor)
+      here ? (t.device && isCopy(ep.local.id) ? linesOf(asEpisode(t, ep)).at(-1) : downloadLine(asEpisode(t, ep), anchor))
         : wish ? wish.scope === "title" && { icon: icons.close, label: "Don't download it", sub: "It comes when it's ready", do: () => removeWish(wish.id), ui: "detail.episode.wish" } // data-ui
         : offline.available() && t.canGet && { icon: icons.downloadDevice, label: "Download", sub: "To watch without internet", do: async () => { if (await saveLater(t, ep)) ctx.get(ep, { quiet: true }); }, ui: "detail.episode.offline" }, // data-ui
-      here && ctx.onTv(asEpisode(t, ep), p && !seen ? p.position : 0),
+      here && !t.away && ctx.onTv(asEpisode(t, ep), p && !seen ? p.position : 0),
       (t.canGet || copiesOf(t, ep).length > 1) && { icon: icons.versions, label: "Versions", note: ep.files.length > 1 ? String(ep.files.length) : null, do: () => openVersions(t, ep, { onChange: ctx.changed, onGet: ctx.got }), ui: "detail.episode.download" }, // data-ui
-      here && canOfferReplace() && { icon: icons.warn, label: COPY_PROBLEM, do: () => openReplaceSheet({ libraryId: ep.local.id, title: nameOf(t, ep), onAll: () => openVersions(t, ep, { all: true, onChange: ctx.changed, onGet: ctx.got }) }), ui: "detail.episode.replace" }, // data-ui
+      here && !t.away && canOfferReplace() && { icon: icons.warn, label: COPY_PROBLEM, do: () => openReplaceSheet({ libraryId: ep.local.id, title: nameOf(t, ep), onAll: () => openVersions(t, ep, { all: true, onChange: ctx.changed, onGet: ctx.got }) }), ui: "detail.episode.replace" }, // data-ui
     ], { label: ep.title || `Episode ${ep.episode}`, head, at: where, keys });
   };
   dots.onclick = (e) => {
@@ -89,7 +89,7 @@ export const episodeList = (ctx) => {
     if (job) return { text: whenWords(job), job, coming: true };
     const own = onDevice(ep);
     if (own && own.text) return own;
-    if (!ep.local && (partly() || !t.canGet)) return { text: "Not here yet", away: true };
+    if (!ep.local && (partly() || !t.canGet)) return { text: t.away ? "Not on this device" : "Not here yet", away: true };
     const p = progressOf(t, ep);
     const long = p && !p.finished && p.position > 10 && p.duration ? `${fmtDuration(p.duration - p.position)} left` : lengthOf(ep) || (t.runtime ? fmtDuration(t.runtime) : "");
     return { text: [long, own && own.also].filter(Boolean).join(" \u00b7 ") };
@@ -101,7 +101,7 @@ export const episodeList = (ctx) => {
     const seen = !!(p && p.finished);
     const line = lineFor(ep, air);
     const share = line.job ? shareOf(line.job) : p && !seen && p.position > 10 && p.duration ? Math.min(1, p.position / p.duration) : 0;
-    const still = ep.thumbnail ? artUrl(ep.thumbnail, 208) : ep.local ? `/img/frame/${encodeURIComponent(ep.local.id)}?t=${Math.max(30, Math.floor((ep.local.duration || 600) * 0.12))}` : null;
+    const still = stillOf(ep);
     const pic = el("span", { class: "ep-pic", "aria-hidden": "true" });
     if (still && !waits) pic.append(el("img", { src: still, alt: "", decoding: "async", loading: i < 6 ? "eager" : "lazy", class: "img-fade", onload: (e) => e.target.classList.add("img-in"), onerror: (e) => e.target.remove() }));
     if (share) pic.append(el("span", { class: "track", style: `--p:${share.toFixed(3)}` }, el("i")));
@@ -115,10 +115,10 @@ export const episodeList = (ctx) => {
     ep.overview && !waits ? el("span", { class: "ep-story", dir: "auto" }, ep.overview) : null,
     el("span", { class: `ep-line${line.coming ? " coming" : ""}` }, seen ? el("span", { class: "ep-seen", html: icons.check }) : null,
       ep.local && !waits ? el("span", { class: "ep-here", title: "Downloaded", html: icons.play }) : null, el("span", { class: "ep-says" }, line.text)));
-    const more = waits ? null : el("button", { type: "button", class: "icon-btn focusable", "aria-label": `More about episode ${ep.episode}`, "aria-haspopup": "menu", "data-ui": "detail.episode.wish", html: icons.more, onclick: (e) => epMenu(more, ep, null, e.detail === 0) });
+    const more = waits || (t.away && !ep.local) ? null : el("button", { type: "button", class: "icon-btn focusable", "aria-label": `More about episode ${ep.episode}`, "aria-haspopup": "menu", "data-ui": "detail.episode.wish", html: icons.more, onclick: (e) => epMenu(more, ep, null, e.detail === 0) });
     const row = el("div", { class: `ep${mine ? " mine" : ""}${seen ? " seen" : ""}${waits ? " waits" : ""}${line.away ? " away" : ""}`, "data-ep": keyOf(ep) }, go, more);
     row._ep = waits ? null : ep;
-    if (!waits) attachHold(go, (where) => epMenu(more, ep, where, !where));
+    if (more) attachHold(go, (where) => epMenu(more, ep, where, !where));
     return row;
   };
 

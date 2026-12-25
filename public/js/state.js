@@ -278,8 +278,12 @@ export const refreshProgress = async () => {
       state.historyOf = null;
     }
   }
-  // Progress made with no server is still queued on this device (offline.js) and is the truth
-  // until delivered.
+  await takeQueued();
+  return read;
+};
+// Progress made with no server is still queued on this device (offline.js) and is the truth
+// until delivered.
+export const takeQueued = async () => {
   try {
     const { queuedProgress } = await import("./offline.js");
     for (const r of await queuedProgress()) {
@@ -292,7 +296,6 @@ export const refreshProgress = async () => {
       };
     }
   } catch {}
-  return read;
 };
 
 // What a page asks for as it opens. The first page after a load has the history

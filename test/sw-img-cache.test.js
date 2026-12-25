@@ -16,13 +16,15 @@ const SRC = fs.readFileSync(path.join(__dirname, "..", "public", "sw.js"), "utf8
 const worker = ({ online = true, proxyOnly = false } = {}) => {
   const handlers = {};
   const store = new Map(); // url -> Response
+  const beside = new Map(); // the same, of the cache that holds the copies on this device
+  const cacheOf = (map) => ({ put: async (req, res) => { map.set(typeof req === "string" ? req : req.url, res); }, keys: async () => [...map.keys()].map((url) => ({ url })), match: async (k) => map.get(k.url || k), delete: async (k) => map.delete(k.url || k) });
   const net = [];
   const dropped = [];
   const sandbox = {
     self: { addEventListener: (type, fn) => { handlers[type] = fn; }, location: { origin: "https://aurora.test" }, registration: {}, clients: {} },
     caches: {
       match: async (req) => store.get(typeof req === "string" ? req : req.url),
-      open: async () => ({ put: async (req, res) => { store.set(typeof req === "string" ? req : req.url, res); }, keys: async () => [...store.keys()].map((url) => ({ url })), match: async (k) => store.get(k.url || k), delete: async (k) => store.delete(k.url || k) }),
+      open: async (name) => cacheOf(name === "aurora-media" ? beside : store),
       keys: async () => [],
       delete: async (name) => { dropped.push(name); return true; },
     },
@@ -42,7 +44,7 @@ const worker = ({ online = true, proxyOnly = false } = {}) => {
     return { res, text: await res.clone().text() };
   };
   const pass = (url) => handlers.fetch({ request: new Request(url, { method: "POST" }), respondWith: () => assert.fail("the server answers it"), waitUntil: () => {} });
-  return { store, net, ask, pass, dropped };
+  return { store, beside, net, ask, pass, dropped };
 };
 const cached = (ageS, cacheControl) =>
   new Response("cached", { status: 200, headers: { "content-type": "image/webp", date: new Date(Date.now() - ageS * 1000).toUTCString(), ...(cacheControl ? { "cache-control": cacheControl } : {}) } });
@@ -61,6 +63,22 @@ test("a week-long poster is served from the cache for the week", async () => {
   w.store.set(url, cached(8 * 24 * 3600, "public, max-age=604800"));
   assert.equal((await w.ask(url)).text, "fresh");
   assert.equal(w.net.length, 1);
+});
+
+test("a picture kept with a copy on this device is there at once, on any line; an old one is asked for behind it", async () => {
+  const url = "https://aurora.test/img/ext?u=x&w=480";
+  const w = worker();
+  w.beside.set(url, cached(3 * 24 * 3600, "public, max-age=604800"));
+  assert.equal((await w.ask(url)).text, "cached");
+  assert.deepEqual(w.net, []);
+  w.beside.set(url, cached(8 * 24 * 3600, "public, max-age=604800"));
+  assert.equal((await w.ask(url)).text, "cached");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(w.net.length, 1);
+  assert.equal(await w.beside.get(url).clone().text(), "fresh", "the next time");
+  const away = worker({ online: false });
+  away.beside.set("https://aurora.test/img/ext?u=x&w=960", cached(60, null));
+  assert.equal((await away.ask(url)).text, "cached", "in another size");
 });
 
 test("the WebP kept while the AVIF was made is asked again after its five minutes", async () => {

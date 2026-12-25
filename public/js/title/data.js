@@ -7,8 +7,12 @@
 //   ep = { season, episode, title, overview, released, thumbnail, files, local }
 //        files: every copy of it that is here; local: the one Play uses
 //   t.late: the catalogue's half, still on its way (fill(t, meta) takes it in)
-import { api } from "../api.js";
-import { fmtDuration, resolveAirStates } from "../ui.js";
+//   t.device: opened from Downloads: Play means the copy on this device
+//   t.away: no server: the page as it was kept with the copies here (offlinePage.js), and only
+//           they are `local`; "gone": the server is there and has it no more. t.cast: who is in it
+import { api, fromDevice } from "../api.js";
+import { fmtDuration, resolveAirStates, artUrl } from "../ui.js";
+import { copyHere, leaving, whenIndexed } from "../offlineUi.js";
 import { state, isChild, loadLibrary, progressFor, episodeProgressFor, titleProgressFor, pageProgress, serverFacts, ratingFor } from "../state.js";
 
 const plain = (s) => (s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
@@ -73,8 +77,26 @@ export const airedOf = (season) => {
   return season.episodes.filter((_, i) => states[i] === "aired");
 };
 
+// Is this very file on this device (and staying)?
+export const isCopy = (id) => !leaving(id) && !!copyHere(id);
+// (more than one file of an episode: the one that is on this device)
+const copiesIn = (lib) => [...((lib && lib.seasons) || []).flatMap((s) => s.episodes || []).map((e) => e.id).filter(isCopy), ...((lib && lib.chosenVersions) || [])];
+
+// An episode's picture: the catalogue's, else a moment of its file.
+export const stillOf = (ep) => (ep.thumbnail ? artUrl(ep.thumbnail, 208) : ep.local ? `/img/frame/${encodeURIComponent(ep.local.id)}?t=${Math.max(30, Math.floor((ep.local.duration || 600) * 0.12))}` : null);
+// Who is in it, from X-Ray's answer. Whoever made it comes first: a film's director, a show's maker.
+export const peopleOf = (x) => {
+  const seen = new Set();
+  const makers = (x.crew || []).filter((c) => /^(director|creator)$/i.test(c.job || "")).map((c) => ({ ...c, role: c.job }));
+  return [...makers, ...(x.cast || [])].filter((c) => c.name && !seen.has(c.name) && seen.add(c.name)).slice(0, 24)
+    .map(({ id, name, role, photo }) => ({ id: id || null, name, role: role || null, photo: photo || null }));
+};
+
 // The two halves put together. Called again when either of them changes.
 export const fill = (t, meta = t.meta) => {
+  // (opened from Downloads: the file that is on this device, whichever of a film's was chosen)
+  const own = t.device && !t.isShow && t.lib && [t.lib, ...(t.lib.versions || [])].find((v) => isCopy(v.id));
+  if (own && own.id !== t.lib.id) t.lib = { ...t.lib, id: own.id };
   const { lib } = t;
   t.meta = meta || null;
   const m = meta || {};
@@ -85,7 +107,7 @@ export const fill = (t, meta = t.meta) => {
   t.genres = (m.genres && m.genres.length ? m.genres : l.genres) || [];
   t.poster = m.poster || l.cover || null;
   t.backdrop = m.backdrop || l.backdrop || null;
-  t.seasons = t.isShow ? mergeSeasons(lib, meta, l.chosenVersions) : [];
+  t.seasons = t.isShow ? mergeSeasons(lib, meta, t.device ? copiesIn(lib) : l.chosenVersions) : [];
   // A show's year is the year it began, whatever the files' folder says.
   const first = t.isShow && t.seasons.flatMap((s) => (s.number ? s.episodes : [])).find((e) => Number.isFinite(Date.parse(e.released)));
   t.year = (first && new Date(first.released).getUTCFullYear()) || (t.isShow ? m.year || l.year : l.year || m.year) || null;
@@ -96,9 +118,22 @@ export const fill = (t, meta = t.meta) => {
 
 const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms, undefined))]);
 
+// The page as it was kept with the copies here: with no server, or when the server has it no more.
+const kept = async (id, away = true) => {
+  await whenIndexed();
+  const page = await import("../offlinePage.js").then((m) => m.pageHere(id)).catch(() => null);
+  return page && fill({ lib: page.lib, imdbId: page.imdbId, cast: page.cast, late: null, isShow: page.lib.type === "show", canGet: false, device: true, away }, page.meta);
+};
 // `imdbId`: when it is known before the page's first answer, what hangs on it is asked for with the
 // rest, not after it.
-export const openTitle = async ({ source, type, id, imdbId: early = source === "library" ? null : id }) => {
+export const openTitle = async ({ source, type, id, device = false, imdbId: early = source === "library" ? null : id }) => {
+  if (device) await whenIndexed();
+  if (document.documentElement.classList.contains("net-off")) {
+    const page = await kept(id);
+    if (page) return page;
+  }
+  // (nobody answered; or it was taken off the server, and lives on here)
+  const instead = async (err) => ((!err.status || err.net || err.status >= 500 || (device && err.status === 404)) && (await kept(id, err.status === 404 ? "gone" : true))) || { gone: err };
   const history = pageProgress().catch(() => {});
   if (early) {
     const pid = state.profile ? state.profile.id : null;
@@ -113,7 +148,10 @@ export const openTitle = async ({ source, type, id, imdbId: early = source === "
   let late = null;
   let imdbId = null;
   if (source === "library") {
-    try { lib = await api.item(id); } catch (err) { return { gone: err }; }
+    try { lib = await api.item(id); } catch (err) { return instead(err); }
+    // (an answer of another day, as nobody is there)
+    const page = fromDevice() && (await kept(id));
+    if (page) return page;
     imdbId = lib.imdbId || (await api.imdbFor(lib.type, lib.title, lib.year).catch(() => null))?.imdbId || null;
     if (imdbId) {
       // What is here never waits for the catalogue: it comes in when it comes.
@@ -124,14 +162,14 @@ export const openTitle = async ({ source, type, id, imdbId: early = source === "
   } else {
     imdbId = id;
     const library = loadLibrary().catch(() => {});
-    try { meta = await api.discoverMeta(metaType(type !== "movie"), id); } catch (err) { return { gone: err }; }
+    try { meta = await api.discoverMeta(metaType(type !== "movie"), id); } catch (err) { return instead(err); }
     await library;
     const here = meta && findHere(meta, imdbId);
     if (here) lib = await api.item(here).catch(() => null);
     if (!lib && !(meta && meta.title)) return { gone: null };
   }
   await Promise.all([history, serverFacts()]);
-  return fill({ lib, imdbId, late, isShow: (lib || meta).type === "show", canGet: state.torrents !== false && !!imdbId && !isChild() }, meta);
+  return fill({ lib, imdbId, late, device, isShow: (lib || meta).type === "show", canGet: state.torrents !== false && !!imdbId && !isChild() }, meta);
 };
 
 // Asks again for the copy that is here (something landed, was chosen, or went).
@@ -158,11 +196,16 @@ const AGAIN_MS = 14 * 86400e3; // seen this long before the one just finished: a
 const peeked = (p) => !p.finished && p.position < Math.min(120, p.duration > 0 ? p.duration / 4 : 120);
 // What Play means here: this film, or the episode this person is at (`want`:
 // the one the address named). -> { ep, p: 0..1, resume, again, done, minutes }
+// Opened from Downloads: among the episodes on this device, while one of them is left.
 export const placeIn = (t, want = null) => {
+  const here = t.device && t.isShow ? placeAmong(t, want, (e) => !!e.local && isCopy(e.local.id)) : null;
+  return here && here.ep && (t.away || !here.done) ? here : placeAmong(t, want);
+};
+const placeAmong = (t, want, only = () => true) => {
   let ep = null;
   let done = false;
   if (t.isShow) {
-    const all = t.seasons.filter((s) => s.number > 0).flatMap(airedOf);
+    const all = t.seasons.filter((s) => s.number > 0).flatMap(airedOf).filter(only);
     ep = want && t.seasons.flatMap((s) => s.episodes).find((e) => e.season === want.season && e.episode === want.episode);
     if (!ep) {
       // The one touched last; of those ticked in one go, the furthest. When it is
@@ -175,7 +218,7 @@ export const placeIn = (t, want = null) => {
       const again = (p) => !p.marked && when(p) > 0 && when(last.p) - when(p) > AGAIN_MS;
       ep = !last ? all[0] : !last.p.finished ? last.e : all.slice(all.indexOf(last.e) + 1).find((e) => { const p = progressOf(t, e); return !p || !p.finished || again(p); });
       if (!ep && all.length) { ep = all.find((e) => !isWatched(t, e)) || null; done = !ep; ep = ep || all[0]; }
-      if (!ep) ep = t.seasons.flatMap((s) => s.episodes)[0] || null;
+      if (!ep) ep = t.seasons.flatMap((s) => s.episodes).filter(only)[0] || null;
     }
   } else done = isWatched(t);
   const at = done ? null : progressOf(t, ep);

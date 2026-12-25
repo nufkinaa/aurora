@@ -294,9 +294,10 @@ module.exports = {
   "row.arrow": "w",
   // saved
   "saved.play": "wp",
+  "saved.open": "w", // Downloads: a poster opens the title's page
   "saved.remove": "wp",
   "saved.rest.open": "wp", // a title page with no connection: "On this device"
-  "saved.rest.play": "wp", // a title page with no connection: play the copy on this device
+  "saved.rest.play": "p", // a title page with no connection: play the copy on this device
   "saved.rest.retry": "wp", // a title page with no connection: "Try again"
   "saved.smartnext": "p", // the "Keep the next episode ready" switch
   // search
@@ -332,7 +333,7 @@ module.exports = {
   "downloads.trip": "wp", // "Fill up for a trip"
   "downloads.trip.go": "wp", // a length was chosen
   "report.answer": "wp",
-  "saved.episodes": "wp", // a show on this device: its episodes
+  "saved.episodes": "p", // a show on this device: its episodes
   "settings.autoplay": "tp",
   "settings.av.fps": "tp", // Match frame rate (the site shows it under "On the TV" with settings.toggle)
   "settings.av.surround": "tp", // Surround sound

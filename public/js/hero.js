@@ -20,6 +20,10 @@ const picturesFor = (item) => {
   return [id && `${HUB}/background/medium/${id}/img`, item.backdrop, item.cover || item.poster].filter(Boolean);
 };
 
+const logoArt = (id) => artUrl(`${HUB}/logo/medium/${id}/img`, 440);
+// The addresses of both, as this device asks for them (offlinePage.js keeps them with a copy).
+export const heroArt = (item) => ({ large: picturesFor(item).map(largeArt), logo: imdbOf(item) ? logoArt(imdbOf(item)) : null });
+
 // The picture and the drawn name a title's page will show, fetched ahead (js/prefetch.js). `then`: the picture is here.
 export const warmPicture = (item, fetchPriority = "low", then = null) => {
   const id = imdbOf(item);
@@ -31,7 +35,7 @@ export const warmPicture = (item, fetchPriority = "low", then = null) => {
     const read = () => { if (shapes.length && !looks[src] && !reading.has(src)) reading.set(src, readLook(img, shapes).finally(() => reading.delete(src))); };
     img.onload = () => { if (fetchPriority === "high") read(); else (window.requestIdleCallback || setTimeout)(read); if (then) then(); };
   }
-  if (id && !plain.has(id)) Object.assign(new Image(), { fetchPriority, src: artUrl(`${HUB}/logo/medium/${id}/img`, 440) });
+  if (id && !plain.has(id)) Object.assign(new Image(), { fetchPriority, src: logoArt(id) });
 };
 
 // Titles known to have no drawn name: theirs is typed at once, no waiting.
@@ -49,11 +53,11 @@ const nameOf = (item, tag, patience = 900) => {
   const id = imdbOf(item);
   if (!id || plain.has(id)) return typed();
   const h = el(tag, { class: "hero-name", "aria-label": title });
-  const img = el("img", { class: "logo-art", alt: "", src: artUrl(`${HUB}/logo/medium/${id}/img`, 440), decoding: "async" });
+  const img = el("img", { class: "logo-art", alt: "", src: logoArt(id), decoding: "async" });
   // (a slow line: the name is typed in the drawing's place until it comes)
   const slow = setTimeout(() => h.append(el("span", { class: `logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title)), patience);
   img.addEventListener("load", () => { clearTimeout(slow); h.querySelector(".logo-words")?.remove(); img.classList.add("in"); });
-  img.addEventListener("error", () => { clearTimeout(slow); if (navigator.onLine !== false) forgetLogo(id); h.replaceWith(typed()); }, { once: true });
+  img.addEventListener("error", () => { clearTimeout(slow); if (navigator.onLine !== false && !document.documentElement.classList.contains("net-off")) forgetLogo(id); h.replaceWith(typed()); }, { once: true });
   h.append(img);
   return h;
 };

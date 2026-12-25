@@ -8,7 +8,7 @@ import { shelfRow } from "../components.js";
 import { attachRowArrows } from "../rowArrows.js";
 import { entryHref } from "../franchise.js";
 import { recNote } from "../recommend.js";
-import { asItem } from "./data.js";
+import { asItem, peopleOf } from "./data.js";
 
 // "Second of three. Before this: Before Sunrise"
 const ORDER = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth"];
@@ -50,10 +50,11 @@ export const seriesNote = async (t) => {
 export const fromThem = (t) => recNote(asItem(t));
 
 // ----- who is in it -----
-const face = (t, p, role) => {
+const face = (t, p) => {
+  const { role } = p;
   const pic = el("span", { class: "actor-pic", "aria-hidden": "true" }, initials(p.name));
   if (p.photo) pic.append(el("img", { src: artUrl(p.photo, 104), alt: "", loading: "lazy", decoding: "async", onerror: (e) => e.target.remove() }));
-  return el("button", { type: "button", class: "actor focusable", "aria-haspopup": "dialog", "data-ui": "detail.xray",
+  return el("button", { type: "button", class: "actor focusable", disabled: !!t.away, "aria-haspopup": "dialog", "data-ui": "detail.xray",
     onclick: () => import("../personSheet.js").then((m) => m.openPerson({ id: p.id || null, name: p.name, role: role || null, photo: p.photo || null, of: t.imdbId, type: t.isShow ? "series" : "movie" })) },
   pic, el("b", { dir: "auto" }, p.name), el("small", { dir: "auto" }, role || "\u00a0"));
 };
@@ -64,16 +65,14 @@ const rowOf = (title, kids) => {
   return row;
 };
 export const castRow = (t) => {
+  if (t.cast) return t.cast.length ? rowOf("Cast", t.cast.map((p) => face(t, p))) : null;
   if (!t.imdbId) return null;
   const host = rowOf("Cast", Array.from({ length: 9 }, () => el("div", { class: "actor", "aria-hidden": "true" }, el("span", { class: "actor-pic skeleton" }), el("b", {}, "\u00a0"), el("small", {}, "\u00a0"))));
   const type = t.isShow ? "series" : "movie";
   api.xray({ type, imdbId: t.imdbId, keys: [t.lib && t.lib.id].filter(Boolean) }).then((x) => {
-    // (whoever made it comes first: a film's director, a show's maker)
-    const makers = (x.crew || []).filter((c) => /^(director|creator)$/i.test(c.job || ""));
-    const seen = new Set();
-    const list = [...makers.map((c) => [c, c.job]), ...(x.cast || []).map((c) => [c, c.role])].filter(([c]) => c.name && !seen.has(c.name) && seen.add(c.name)).slice(0, 24);
+    const list = peopleOf(x);
     if (!list.length) return host.remove();
-    host.querySelector(".row-scroller").replaceChildren(...list.map(([c, role]) => face(t, c, role)));
+    host.querySelector(".row-scroller").replaceChildren(...list.map((p) => face(t, p)));
   }).catch(() => host.remove());
   return host;
 };

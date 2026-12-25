@@ -4,10 +4,10 @@
 //                    (offlineWish.js). What has come is on Home ("Ready to watch"), never here:
 //                    a poster on this page would say it is on the device. Only one that comes
 //                    while you look stays as a line until you leave.
-//   On this device   what is coming onto it, and the copies: a poster plays, its menu removes
-//                    (with Undo)
+//   On this device   what is coming onto it, and the copies: a poster opens the title's page (also
+//                    with no server: offlinePage.js), its menu plays and removes (with Undo)
 // "Fill up for a trip" is offlinePack.js. With no server only the second is here.
-import { el, icons, posterImg, backupPosterUrl, fmtBytes, fmtDuration, toast, emptyState, openDialog } from "../ui.js";
+import { el, icons, posterImg, backupPosterUrl, fmtBytes, fmtDuration, toast, emptyState } from "../ui.js";
 import { navigate, untilLeave } from "../router.js";
 import { api } from "../api.js";
 import { state, viewer, isChild, downloads, myDownloads, progressFor } from "../state.js";
@@ -19,12 +19,11 @@ import { attachHold } from "../hold.js";
 import * as offline from "../offline.js";
 import * as wishes from "../offlineWish.js";
 import { onDownloads, linesOf } from "../offlineButtons.js";
-import { leaving, removeCopies, keepCopies, words, failWords, pctOf } from "../offlineUi.js";
+import { leaving, removeCopies, words, failWords, pctOf } from "../offlineUi.js";
 import { askCancelDownload } from "../dlcancel.js";
 import { whenWords, shareOf } from "../onway.js";
 import { yourFilesSection } from "../localview.js";
 import { timeLeft } from "../components.js";
-import { land } from "../land.js";
 
 const DAY = 86400e3;
 const FAILED_FOR = 7 * DAY; // a failed one is forgotten
@@ -96,7 +95,7 @@ const setMoving = (n, r) => {
   n._track.setAttribute("aria-valuenow", String(Math.round(r.share * 100)));
 };
 
-// a poster that plays
+// the poster of a copy
 const makeCard = (r) => {
   const track = el("span", { class: "track" }, el("i"));
   const name = el("div", { class: "card-name", dir: "auto" }, r.name);
@@ -257,45 +256,21 @@ export const renderDownloads = async (root) => {
       const bytes = eps.reduce((n, e) => n + (e.sizeBytes || 0), 0);
       const name = show ? it.showTitle : it.title;
       const one = eps.length === 1;
+      const page = show ? it.showId && `#/show/${encodeURIComponent(key)}?here=1` : `#/movie/${encodeURIComponent(key)}?here=1`;
       const remove = () => removeCopies(eps.map((e) => e.id), `Removed ${one ? (show ? `${name} S${it.season} E${it.episode}` : name) : `${eps.length} episodes of ${name}`}`);
       return {
-        key, name, cover: it.cover, ui: "saved.play", share: next.pos > 10 && next.duration ? next.pos / next.duration : 0,
+        key, name, cover: it.cover, ui: "saved.open", share: next.pos > 10 && next.duration ? next.pos / next.duration : 0,
         rank: going ? 0 : eps.every((e) => e.done) ? 2 : 1, at: Math.min(...eps.map((e) => e.savedAt || 0)),
         meta: one ? [show ? `S${it.season} E${it.episode}` : null, facts(it)].filter(Boolean).join(" · ") : `${eps.length} episodes`,
-        open: () => (one ? play(it) : openShow(key)),
+        open: () => { state.pressed = { id: key, title: name, cover: it.cover, imdbId: it.imdbId }; if (page) navigate(page); else play(next); },
         lines: () => [
           { icon: icons.play, label: one ? "Play" : `Play S${next.season} E${next.episode}`, do: () => play(next), ui: "saved.play" },
-          !one && { icon: icons.episodes, label: "Episodes", do: () => openShow(key), ui: "saved.episodes" },
+          page && { icon: icons.info, label: "Details", to: page, ui: "downloads.open" },
           { icon: icons.trash, label: one ? "Remove from this device" : "Remove them all", sub: one ? null : `${fmtBytes(bytes)} on this device`, do: remove, ui: "saved.remove" }],
         eps, next,
       };
     }).sort((a, b) => a.rank - b.rank || b.at - a.at);
   };
-  // A show's episodes that are here: a press plays one, the x takes it off (and Undo, in its
-  // place, brings it back until the copy is really gone).
-  let repaintShow = null;
-  const openShow = (key) => {
-    const list = el("div", {});
-    const make = (r) => {
-      const it = r.it;
-      const name = `S${it.season} E${it.episode}`;
-      const small = el("small", {});
-      const x = el("button", { type: "button", class: "icon-btn focusable", "aria-label": `Remove ${name}`, "data-ui": "saved.remove", html: icons.close, onclick: () => { removeCopies([it.id]); land(undo); } });
-      const undo = el("button", { type: "button", class: "btn small quiet focusable", hidden: true, onclick: () => { keepCopies([it.id]); land(x); } }, "Undo");
-      const n = el("div", { class: "line pair" }, el("button", { type: "button", class: "line-go-main focusable", "data-ui": "saved.play", onclick: () => { dlg.close("ok"); play(it); } }, el("b", { dir: "auto" }, `${name}${it.title && it.title !== it.showTitle ? ` · ${it.title}` : ""}`), small), undo, x);
-      n._set = (now) => { small.textContent = now.out ? "Removed" : facts(now); n.toggleAttribute("data-out", !!now.out); undo.hidden = !now.out; x.hidden = !!now.out; };
-      return n;
-    };
-    const paintShow = () => {
-      const eps = copies.filter((c) => (c.showId || c.showTitle) === key).sort((a, b) => (a.season || 0) - (b.season || 0) || (a.episode || 0) - (b.episode || 0));
-      if (!eps.length) return dlg.close();
-      keep(list, eps.map((it) => ({ key: it.id, it })), make, (n, r) => n._set(r.it));
-    };
-    const dlg = openDialog({ title: copies.find((c) => (c.showId || c.showTitle) === key).showTitle, sub: "On this device", size: "s", cls: "pick-one", body: list, focus: () => list.querySelector("button"), onClose: () => { repaintShow = null; } });
-    repaintShow = paintShow;
-    paintShow();
-  };
-
   let gen = 0;
   const readCopies = async () => {
     if (!can) return;
@@ -356,7 +331,6 @@ export const renderDownloads = async (root) => {
     none.hidden = there;
     keep(coming, coming_, makeMoving, setMoving);
     keep(here.body, mine, makeCard, setCard);
-    if (repaintShow) repaintShow();
     downWords.textContent = `${navigator.onLine === false ? "No connection." : "Can't reach Aurora."} ${mine.length ? "What's on this device still plays. " : ""}`;
     const empty = known && read && !going.length && !dead.length && !there;
     nothing.hidden = !empty;

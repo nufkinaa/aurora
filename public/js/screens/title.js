@@ -13,7 +13,9 @@ import { warmPlay } from "../prefetch.js";
 import { titleShown, titleArt } from "../telemetry.js";
 import { openChooser } from "../offlineChoose.js";
 import { askCancelDownload } from "../dlcancel.js";
-import { openTitle, readLib, fill, placeIn, playWord } from "../title/data.js";
+import { openTitle, readLib, fill, placeIn, playWord, isCopy } from "../title/data.js";
+import { onIndex } from "../offline.js";
+import { onLeaving } from "../offlineUi.js";
 import { getIt, look, jobOf, isLive, sameThing } from "../title/get.js";
 import { whenWords, shareOf } from "../onway.js";
 import { toolRow } from "../title/tools.js";
@@ -31,6 +33,7 @@ const twoLines = () => el("span", { class: "bones" }, bone("96%"), bone("62%"));
 
 // The address: a title's id, and maybe the episode to open at (?s=2&e=5); with
 // it a press made somewhere else, carried over: Play (?save=1) or Versions (?versions=1).
+// ?here=1: opened from Downloads, so Play means the copy on this device.
 export const renderTitle = async (root, { source, type, address }) => {
   const [id, query = ""] = String(address).split("?");
   const asked = new URLSearchParams(query);
@@ -47,14 +50,16 @@ export const renderTitle = async (root, { source, type, address }) => {
   const place = () => placeIn(t, want);
 
   // ----- playing, or getting it first -----
+  const fromHere = (file) => t.away || (t.device && isCopy(file.id));
   const play = (ep, { restart = false } = {}) => {
     const file = t.isShow ? ep && ep.local : t.lib;
-    if (file) return navigate(`#/play/${encodeURIComponent(file.id)}${restart ? "?restart=1" : ""}`);
-    return get(ep);
+    if (!file) return get(ep);
+    const how = [fromHere(file) && "offline=1", restart && "restart=1"].filter(Boolean).join("&");
+    return navigate(`#/play/${encodeURIComponent(file.id)}${how ? `?${how}` : ""}`);
   };
   const versionsOf = (ep, all, onPick) => openVersions(t, ep, { all, onPick, onChange: changed, onGet: got });
   const get = async (ep, { quiet = false } = {}) => {
-    if (!t.canGet) return toast(`${t.isShow ? "That episode" : t.title} isn't on this server`);
+    if (!t.canGet) return toast(`${t.isShow ? "That episode" : t.title} isn't on this ${t.away ? "device" : "server"}`);
     if (asking) return;
     asking = !quiet;
     if (!quiet) paintTop();
@@ -119,11 +124,11 @@ export const renderTitle = async (root, { source, type, address }) => {
   const mainButton = (now) => {
     const { ep } = now;
     const file = t.isShow ? ep && ep.local : t.lib;
-    if (!file && !t.canGet) return el("button", { type: "button", class: "btn", disabled: true }, "Not on this server");
+    if (!file && !t.canGet) return el("button", { type: "button", class: "btn", disabled: true }, `Not on this ${t.away ? "device" : "server"}`);
     if (t.isShow && !ep) return el("button", { type: "button", class: "btn", disabled: true }, t.late ? "Play" : "No episodes yet");
     const b = playButton(playWord(now, want), () => play(ep), { "data-ui": "detail.play" });
     if (asking) { b.classList.add("busy"); b.setAttribute("aria-busy", "true"); b.firstElementChild.outerHTML = '<span class="mini-spinner"></span>'; }
-    if (file) for (const kind of ["pointerenter", "focus", "touchstart"]) b.addEventListener(kind, () => warmPlay(file), { passive: true });
+    if (file && !fromHere(file)) for (const kind of ["pointerenter", "focus", "touchstart"]) b.addEventListener(kind, () => warmPlay(file), { passive: true });
     return b;
   };
   const spec = () => {
@@ -151,6 +156,7 @@ export const renderTitle = async (root, { source, type, address }) => {
       item, facts: said, small, p: now.p, dim: now.done, sun: now.resume,
       story: t.story || (t.late ? twoLines() : null),
       actions: [mainButton(now), tools.node],
+      after: t.away ? el("p", { class: "hero-note" }, `${t.away === "gone" ? "The server doesn't have it any more." : navigator.onLine === false ? "No connection." : "Can't reach Aurora."} What's on this device still plays.`) : null,
     };
   };
   // what the page knows before its first answer: the library's own list, or the card that was pressed
@@ -201,7 +207,7 @@ export const renderTitle = async (root, { source, type, address }) => {
   };
 
   top.node.addEventListener("load", (e) => { if (e.target.matches(".hero-img")) titleArt(); }, true);
-  t = await openTitle({ source, type, id, ...(known && known.imdbId ? { imdbId: known.imdbId } : {}) });
+  t = await openTitle({ source, type, id, device: asked.get("here") === "1", ...(known && known.imdbId ? { imdbId: known.imdbId } : {}) });
   if (!screen.isConnected) return;
   if ("gone" in t) {
     const err = t.gone;
@@ -228,11 +234,28 @@ export const renderTitle = async (root, { source, type, address }) => {
   untilLeave(() => { document.title = "Aurora"; });
   titleShown();
 
-  const lines = [fromThem(t), seriesNote(t)].map((p) => p.catch(() => null));
+  const lines = (t.away ? [] : [fromThem(t), seriesNote(t)]).map((p) => p.catch(() => null));
   const mine = jobOf(t, place().ep);
   if (mine && !(t.isShow ? place().ep.local : t.lib)) waiting = { ep: place().ep, job: mine };
   paintTop();
   arrived();
+  // A copy came or went. With no server the page goes with the last one.
+  const moved = async () => {
+    if (t.away) {
+      const page = await import("../offlinePage.js").then((m) => m.pageHere(id));
+      if (!screen.isConnected) return;
+      if (!page) return /^#\/downloads/.test(cameFrom() || "") ? history.back() : location.replace("#/downloads");
+      t.lib = page.lib;
+    }
+    fill(t);
+    changed();
+  };
+  if (t.device) { untilLeave(onIndex(moved)); untilLeave(onLeaving(moved)); }
+  if (t.away === true) { // (the server is back: so is the whole page)
+    const again = () => dispatchEvent(new HashChangeEvent("hashchange"));
+    addEventListener("aurora-net-on", again);
+    untilLeave(() => removeEventListener("aurora-net-on", again));
+  }
   addEventListener("aurora-history", changed);
   untilLeave(() => removeEventListener("aurora-history", changed));
   // Two lines that may be there wait a moment for their answer, so that they
@@ -250,7 +273,7 @@ export const renderTitle = async (root, { source, type, address }) => {
     under.append(late);
     Promise.all(lines).then((n) => late.append(...n.filter(Boolean)));
   }
-  under.append(similarRow(t));
+  if (!t.away) under.append(similarRow(t));
 
   // The press that came with the address, done once: on the very episode it named,
   // never on another in its place (one nobody knows only opens the page).
@@ -283,7 +306,7 @@ export const renderTitle = async (root, { source, type, address }) => {
     paintTop();
   });
   const soon = window.requestIdleCallback || ((fn) => setTimeout(fn, 900));
-  soon(() => { const file = t.isShow ? place().ep && place().ep.local : t.lib; if (file && screen.isConnected) warmPlay(file, { soft: true }); }, { timeout: 3000 });
+  soon(() => { const file = t.isShow ? place().ep && place().ep.local : t.lib; if (file && screen.isConnected && !fromHere(file)) warmPlay(file, { soft: true }); }, { timeout: 3000 });
   carry();
 
   untilLeave(onMessage("download_update", ({ job }) => {

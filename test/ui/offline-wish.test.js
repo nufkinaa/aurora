@@ -9,7 +9,7 @@
 const path = require("path");
 const fs = require("fs");
 const { suite, DESKTOP, PHONE } = require("./helpers");
-const { open: openPage, until, all, plays, card, menu, assert } = require("./support/saving");
+const { open: openPage, until, all, card, playCard, menu, assert } = require("./support/saving");
 
 const ui = suite({
   server: { preload: [path.join(__dirname, "support", "wish-stage.js")], env: { UI_WISH_STAGE: "1" } },
@@ -66,8 +66,7 @@ ui.test("a phone: a film on its way → Download when it's ready → it lands �
     await card(page, "Wish Film").waitFor({ timeout: 60000 });
     await until(async () => (await wishesOf(srv, profile)).length === 0, "the wish to end");
     await context.setOffline(true);
-    await card(page, "Wish Film").click();
-    await plays(page);
+    await playCard(page, "Wish Film");
     await context.setOffline(false);
     assert.deepEqual(errors, []);
   } finally { await context.close().catch(() => {}); }
