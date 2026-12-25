@@ -1,7 +1,8 @@
 // The page of a title that is on this device: the film's or the show's own, with its picture, its
 // story, its episodes and who is in it, when no server can be reached (or it has the title no more).
 //
-//   followCopies()    keeps the page of every copy that has none, and lets go those of copies that went
+//   followCopies()    keeps the page of every copy that has none (also of one that is still coming in),
+//                     and lets go those of copies that went
 //   pageHere(id)      -> { lib, meta, imdbId, cast }, made of what is here; null: nothing of it is
 //
 // Kept beside the copies in the browser's cache "aurora-media": /offline/page/<id> is the words, and
@@ -32,10 +33,12 @@ const keepPage = async (id, copies) => {
   const lib = await api.item(id);
   const isShow = lib.type === "show";
   const imdbId = lib.imdbId || ((await api.imdbFor(lib.type, lib.title, lib.year).catch(() => null)) || {}).imdbId || null;
-  const [meta, x] = imdbId ? await Promise.all([
-    api.discoverMeta(isShow ? "show" : "movie", imdbId).catch(() => null),
+  let unsaid = false; // the catalogue gave no answer: asked again the next time, with what is known until then
+  const [now, x] = imdbId ? await Promise.all([
+    api.discoverMeta(isShow ? "show" : "movie", imdbId).catch((err) => { unsaid = !err || err.status !== 404; return null; }),
     api.xray({ type: isShow ? "series" : "movie", imdbId, keys: [id] }).catch(() => null),
   ]) : [];
+  const meta = now || ((await read(id)) || {}).meta || null;
   const t = fill({ lib, imdbId, isShow }, meta);
   const cast = peopleOf(x || {});
   const { large, logo } = heroArt({ imdbId, id, backdrop: t.backdrop, cover: t.poster });
@@ -59,7 +62,7 @@ const keepPage = async (id, copies) => {
   for (const url of large.filter(ours)) if ((art = await keep(url))) break;
   const rest = page.pictures.filter((u) => !large.includes(u));
   await Promise.all([0, 1, 2].map(async () => { while (rest.length) await keep(rest.shift()); }));
-  if (art) await write(id, { ...page, whole: Date.now() });
+  if (art && !unsaid) await write(id, { ...page, whole: Date.now() });
 };
 
 // What was kept for a title goes with its last copy.
@@ -73,19 +76,26 @@ const tidy = async (titles) => {
 };
 
 const tried = new Set(); // (once a visit: what the server cannot tell is not asked for again and again)
-let busy = null;
-export const followCopies = () => (busy = busy || (async () => {
+const follow = async () => {
   const titles = new Map();
-  for (const copy of await offline.listSaved()) titles.set(titleOf(copy), [...(titles.get(titleOf(copy)) || []), copy]);
+  for (const copy of await offline.listAll()) titles.set(titleOf(copy), [...(titles.get(titleOf(copy)) || []), copy]);
   await tidy(titles);
   for (const [id, copies] of titles) {
     const page = await read(id);
-    const once = `${id} ${[...new Set(copies.map(seasonOf))].sort()}`;
+    const once = `${id} ${[...new Set(copies.map(seasonOf))].sort()} ${copies.some((c) => c.pending)}`;
     if (tried.has(once) || (page && Date.now() - page.whole < OLD_MS && copies.every((c) => page.seasons.includes(seasonOf(c))))) continue;
     try { await keepPage(id, copies); } catch (err) { if (!err || !err.status || err.status >= 500) break; } // (nobody there: the next time)
     tried.add(once);
   }
-})().catch(() => {}).finally(() => { busy = null; }));
+};
+let busy = null, more = false;
+export const followCopies = () => {
+  more = true; // (one that starts or lands while the others are looked after has its turn)
+  return (busy = busy || (async () => {
+    try { while (more) { more = false; await follow(); } } catch {}
+    busy = null;
+  })());
+};
 
 // `id`: the film's, the show's, or (from a catalogue's page) its IMDb id
 export const pageHere = async (id) => {

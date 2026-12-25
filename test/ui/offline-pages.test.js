@@ -3,7 +3,7 @@
 // without one. (The made-up catalogue: support/made-up.js.)
 const { suite, DESKTOP, PHONE, assertNoHorizontalOverflow } = require("./helpers");
 const madeUp = require("./support/made-up");
-const { open, until, save, all, plays, card, assert } = require("./support/saving");
+const { open, until, press, save, saved, all, plays, card, assert } = require("./support/saving");
 
 const ui = suite({ server: madeUp.server() });
 const CUT = [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/, /net::ERR/];
@@ -101,6 +101,29 @@ ui.test("with a connection: the page is whole, Play takes the copy on this devic
   await go("#/downloads", ".downloads .card");
   await page.evaluate(async (id) => (await import("/js/offline.js")).removeSaved(id), lib.e2.id);
   await until(async () => !(await beside(page)).length, "nothing is left beside it");
+}));
+
+ui.test("the page is there before the copy is: whoever leaves as it lands has all of it; a catalogue that gave no answer is asked again; one that is stopped leaves nothing", { allow: CUT }, withPage(DESKTOP, async ({ page, context, lib }) => {
+  let go, silent = false;
+  const held = new Promise((ok) => { go = ok; });
+  await context.route("**/stream/video/**", async (route) => { await held; route.continue().catch(() => {}); });
+  await context.route("**/api/discover/meta/**", (route) => (silent ? route.fulfill({ status: 502, json: { error: "Not yet" } }) : route.continue()));
+  await press(page, lib.film1.id);
+  await pageKept(page, lib.film1.id);
+  assert.ok(!(await saved(page, lib.film1.id)), "still coming in");
+  await page.evaluate(async (id) => (await import("/js/offline.js")).cancelJob(id), lib.film1.id);
+  await until(async () => !(await beside(page)).length, "stopped: nothing is left");
+  silent = true;
+  await press(page, lib.e2.id, null);
+  const words = () => page.evaluate(async (key) => { const r = await (await caches.open("aurora-media")).match(key); return r ? r.json() : null; }, `/offline/page/${lib.show.id}`);
+  await until(words, "its words are kept");
+  await page.waitForTimeout(1500);
+  assert.ok(!(await words()).whole, "not called whole without the catalogue's half");
+  silent = false;
+  go();
+  await until(() => saved(page, lib.e2.id), "it landed");
+  await pageKept(page, lib.show.id);
+  assert.ok((await words()).meta.seasons.length, "its seasons too");
 }));
 
 ui.test("taken off the server: Downloads still opens its page, and it plays", { allow: CUT }, withPage(DESKTOP, async ({ page, context, lib }) => {

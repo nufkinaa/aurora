@@ -4,6 +4,10 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.21.1 — 2026-12-25
+
+- **A download's page is there before the download is.** It is kept while the movie is still coming in, so whoever closes the laptop the moment it is done has all of it on the way: the picture, the story and every episode.
+
 ## 1.21.0 — 2026-12-25
 
 - **What you downloaded has its real page.** On Downloads a poster opens the movie's or the show's own page: the picture, the story, who is in it and every season with its episodes. It works without internet too: what is on this device plays, and the other episodes say that they aren't here. Before, a poster started the movie at once, and a show was a short list.

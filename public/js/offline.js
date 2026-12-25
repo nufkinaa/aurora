@@ -70,7 +70,8 @@ const lastWho = () => ls.json(WHO_KEY);
 export const maySee = (it, who) => !who || !who.kids || (!!it && it.profileId === who.id && (typeof it.age === "number" ? it.age <= who.maxAge : !!it.kids));
 
 // (a copy whose parts are still landing is `pending`: not a saved title yet)
-export const listSaved = async () => (available() ? (await getAll("items")).filter((it) => !it.pending).sort((a, b) => b.savedAt - a.savedAt) : []);
+export const listSaved = async () => (await listAll()).filter((it) => !it.pending).sort((a, b) => b.savedAt - a.savedAt);
+export const listAll = async () => (available() ? getAll("items") : []);
 // What THIS person may see and play (`who`: state.js viewer()).
 export const listSavedFor = async (who) => (await listSaved()).filter((it) => maySee(it, who));
 export const getSaved = async (id) => (available() ? tx("items", "readonly", (s) => s.get(id)) : null);

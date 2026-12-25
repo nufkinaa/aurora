@@ -19,7 +19,7 @@
 /* an icon over its word: My List, Download, Rate, Share, More */
 .tools { display: flex; gap: 4px; }
 .tool { min-width: 74px; padding: 7px 6px; display: grid; justify-items: center; gap: 6px; border-radius: 14px; corner-shape: squircle; font-size: .8rem; font-weight: 580; color: #d9d7e8; transition: background 160ms, color 160ms, transform var(--t-press); } .tool svg { width: 23px; height: 23px; }
-@media (hover: hover) { .tool:hover { background: var(--fill); color: #fff; } } .tool.on { color: var(--green); }
+@media (hover: hover) { .tool:hover:enabled { background: var(--fill); color: #fff; } } .tool.on { color: var(--green); }
 
 /* Tabs are words */
 .words { display: flex; align-items: baseline; gap: 26px; overflow-x: auto; scrollbar-width: none; font-weight: 600; font-size: 1.05rem; color: var(--ink-3); }

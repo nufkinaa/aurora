@@ -82,8 +82,9 @@ export const removeCopies = (ids, say = null) => {
   if (say) toast(say, null, { label: "Undo", onClick: () => keepCopies(b.ids) });
 };
 
-// The page of what is here, for when there is no connection (offlinePage.js): after every change, once
-// it is quiet, and whenever the server is back.
+// The page of what is here, for when there is no connection (offlinePage.js): as soon as a copy's bytes
+// come in (who downloads on the way out of the door has it too), after every change, once it is quiet,
+// and whenever the server is back.
 let quiet = 0;
 export const keepPages = (ms = 1500) => { clearTimeout(quiet); quiet = setTimeout(() => import("./offlinePage.js").then((m) => m.followCopies()).catch(() => {}), ms); };
 
@@ -160,7 +161,12 @@ export const start = () => {
   if (document.documentElement.classList.contains("net-off")) rest();
   if (!offline.available()) return;
   let timer = 0;
-  offline.onJobs(() => { if (!timer) timer = setTimeout(() => { timer = 0; watchLandings(); }, 120); });
+  let coming = "";
+  offline.onJobs(() => {
+    if (!timer) timer = setTimeout(() => { timer = 0; watchLandings(); }, 120);
+    const now = offline.listJobs().filter((j) => j.state === "saving").map((j) => j.id).join();
+    if (now !== coming) keepPages((coming = now) ? 0 : 1500); // (one that was stopped leaves nothing)
+  });
   whenIndexed().then(() => {
     watchLandings();
     if (index && index.size) keepPages(6000);
