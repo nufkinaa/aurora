@@ -107,7 +107,7 @@ ui.test("a show is one poster; its episodes come off one by one or all at once, 
     await page.locator(".menu-line", { hasText: "Remove from this device" }).click();
   };
   await takeOff();
-  await page.click(".toast-act");
+  await page.click('.toast-act:text-is("Undo")'); // (an episode that has just come in may say so beside it)
   await page.waitForTimeout(6500);
   assert.equal((await all(page)).length, 3, "Undo kept it");
   await takeOff();
@@ -115,7 +115,7 @@ ui.test("a show is one poster; its episodes come off one by one or all at once, 
   await page.goBack();
   await menu(page, show, "Remove them all");
   await show.waitFor({ state: "detached" });
-  await page.click(".toast-act");
+  await page.click('.toast-act:text-is("Undo")');
   await show.filter({ hasText: "2 episodes" }).waitFor();
 }));
 
