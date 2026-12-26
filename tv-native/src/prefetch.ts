@@ -61,7 +61,7 @@ export const leaveSections = () => {
   resting?.stop.forEach(stop => stop());
   resting = null;
 };
-export const warmSection = <K extends NavSection | 'profile' | 'wrapped'>(key: K, page?: (key: K) => void) => {
+export const warmSection = <K extends NavSection | 'profile' | 'wrapped' | 'together'>(key: K, page?: (key: K) => void) => {
   leaveSections();
   const me: Resting = {make: () => page?.(key), there: key === 'list' && listReady(), now: false, again: () => warmSection(key, page), stop: []};
   resting = me;

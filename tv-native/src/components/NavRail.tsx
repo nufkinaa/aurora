@@ -48,11 +48,15 @@ const {colors, nav} = theme;
 // Baked at the pixels it is drawn with (28 dp), so a TV never rescales it.
 const LOGO = require('../assets/logo-mark.png');
 
-type Item = {key: NavSection | 'profile' | 'wrapped'; label: string; icon?: IconName; foot?: boolean};
+type Item = {key: NavSection | 'profile' | 'wrapped' | 'together'; label: string; icon?: IconName; foot?: boolean};
 // One flat order, for UP/DOWN and the wrap at both ends.
-const ITEMS: Item[] = [...NAV_SECTIONS, {key: 'profile', label: 'Profile', foot: true}];
-// the same in the weeks of Wrapped: it stands after the sections
-const IN_SEASON: Item[] = [...ITEMS.filter(it => !it.foot), {key: 'wrapped', label: WRAPPED_LABEL, icon: 'star'}, ...ITEMS.filter(it => it.foot)];
+const PLACES: Item[] = NAV_SECTIONS.filter(it => !it.foot);
+const FOOT: Item[] = [...NAV_SECTIONS.filter(it => it.foot), {key: 'profile', label: 'Profile', foot: true}];
+// (right under Help me choose; not for a child)
+const TOGETHER: Item = {key: 'together', label: 'Choose together', icon: 'people'};
+// (in the weeks of Wrapped: after the sections)
+const WRAPPED: Item = {key: 'wrapped', label: WRAPPED_LABEL, icon: 'star'};
+export const itemsOf = (season: boolean, kids: boolean): Item[] => [...PLACES, ...(kids ? [] : [TOGETHER]), ...(season ? [WRAPPED] : []), ...FOOT];
 
 type NodeRef = {requestTVFocus?: () => void} | null;
 
@@ -80,7 +84,9 @@ export default React.memo(function NavRail({
   const {profileId, switchProfile} = useApp();
   const me = useMe(profileId);
   const newUnseen = useNewUnseen();
-  const rows = useWrappedShortcut() ? IN_SEASON : ITEMS;
+  const season = useWrappedShortcut();
+  const kids = !!me?.kids;
+  const rows = useMemo(() => itemsOf(season, kids), [season, kids]);
 
   const [open, setOpen] = useState(false);
   // True while the panel slides out. Its rows cannot take the focus on the way (Focusable.focusDisabled), or
@@ -216,7 +222,6 @@ export default React.memo(function NavRail({
     else if (!open && !disabled && made < rows.length) return whenSettled(() => setMade(n => n + ROWS_AT_ONCE), made ? NEXT_MS : REST_MS);
   }, [live, open, disabled, made, rows.length]);
 
-  const kids = !!me?.kids;
   const face = useMemo(
     () => ({name: me?.name || '', emoji: me?.avatar, uri: me?.avatarImage, color: me?.color, kids}),
     [me?.name, me?.avatar, me?.avatarImage, me?.color, kids],
@@ -234,9 +239,9 @@ export default React.memo(function NavRail({
       afterFocusLeaves(() => askWhoElse(me?.name, switchProfile));
       return;
     }
-    if (key === 'wrapped') {
+    if (key === 'wrapped' || key === 'together') {
       if (!canNavigate(navigation as never)) return close();
-      (navigation as unknown as {push: (name: string) => void}).push('Wrapped');
+      (navigation as unknown as {push: (name: string) => void}).push(key === 'wrapped' ? 'Wrapped' : 'GroupPick');
     } else if (key !== 'profile') {
       // (already there: the menu shuts as with RIGHT, and the page has its focus back)
       if (!goSection(navigation as never, key)) return close();
@@ -354,7 +359,7 @@ const MyFace = ({kids, ...who}: React.ComponentProps<typeof Face> & {kids: boole
 
 // which control each rail item is: uiId (docs/analytics.md)
 const NAV_UI: Record<string, string> = {search: 'nav.search', home: 'nav.home', movies: 'nav.movies', shows: 'nav.shows', list: 'nav.mylist'}; // uiId
-Object.assign(NAV_UI, {ai: 'nav.ai', settings: 'nav.settings', profile: 'nav.profile', calendar: 'nav.calendar', wrapped: 'home.wrapped'}); // uiId
+Object.assign(NAV_UI, {ai: 'nav.ai', settings: 'nav.settings', profile: 'nav.profile', calendar: 'nav.calendar', wrapped: 'home.wrapped', together: 'nav.together'}); // uiId
 
 const NavItem = React.memo(function NavItem({
   i,
@@ -421,7 +426,7 @@ const styles = StyleSheet.create({
   panelInner: {flex: 1, width: nav.railOpen},
   layout: {flex: 1, paddingVertical: 24},
   logo: {height: 30, paddingLeft: 24, flexDirection: 'row', alignItems: 'center', gap: 12},
-  // (the last of the seven ends at 376: the horizon meets the strip above 420)
+  // (the last of the eight, in the weeks of Wrapped, ends at 420: the horizon meets the strip under it)
   sections: {marginTop: 14, marginBottom: 'auto'},
   mark: {width: 28, height: 28},
   wordmark: {color: colors.text, fontSize: 21, fontWeight: '800', letterSpacing: -0.3},

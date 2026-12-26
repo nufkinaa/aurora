@@ -158,6 +158,7 @@ module.exports = {
   "nav.search": "wtp",
   "nav.settings": "t",
   "nav.shows": "wtp",
+  "nav.together": "t", // Choose together, under Help me choose
   "nav.you": "wp", // your face in the bar
   // newpassword
   "newpassword.signout": "tp",

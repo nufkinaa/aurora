@@ -36,7 +36,7 @@ jest.mock('../../src/components/Face', () => ({__esModule: true, default: () => 
 
 import {NavigationContext} from '@react-navigation/native';
 import Focusable from '../../src/components/Focusable';
-import NavRail from '../../src/components/NavRail';
+import NavRail, {itemsOf} from '../../src/components/NavRail';
 import {closeRail, useFocusFallback} from '../../src/focus';
 import {onlyFromTheTop} from '../../src/navLock';
 
@@ -111,6 +111,16 @@ test('OK goes down on a section: its page is made while the key is on its way up
   act(() => button('Movies').props.onDown());
   expect(mockAsked).toEqual(['page']);
   expect(nav.went).toEqual([]);
+});
+
+test('Choose together stands right under Help me choose and opens at one press; a child has none', () => {
+  open();
+  ok('Choose together');
+  expect(nav.went).toEqual(['GroupPick']);
+  const words = (season: boolean, kids: boolean) => itemsOf(season, kids).map(it => it.label);
+  expect(words(false, false)).toEqual(['Home', 'Search', 'Movies', 'Shows', 'My List', 'Help me choose', 'Choose together', 'Settings', 'Profile']);
+  expect(words(true, false).slice(6, 8)).toEqual(['Choose together', 'Wrapped']);
+  expect(words(true, true)).not.toContain('Choose together');
 });
 
 test('so does one that comes too soon after another page was opened', () => {
