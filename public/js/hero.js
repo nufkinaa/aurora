@@ -218,6 +218,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     const name = had && (drawn || titleOf(shown.item) === titleOf(spec.item)) ? had : nameOf(spec.item, tag, shown ? 250 : 900);
     // (a button in the keyboard's focus keeps it when the words round it change)
     const at = say.contains(document.activeElement) && keysAt() ? [...say.querySelectorAll(".hero-do > *")].indexOf(document.activeElement) : -1;
+    const bones = !!say.querySelector(".bone, .btn-bone"); // (words that take the place of grey lines stand still: the buttons were there)
     say.replaceChildren(...[
       name,
       spec.why ? el("div", { class: "hero-why", dir: "auto" }, spec.why) : null,
@@ -233,7 +234,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     const now = horizon(spec.p || 0, { sun: spec.sun, dim: spec.dim });
     if (line) line.replaceWith(now); else node.append(now);
     line = now;
-    if (shown && !same) { say.classList.remove("fresh"); void say.offsetWidth; say.classList.add("fresh"); }
+    if (shown && !same && !bones) { say.classList.remove("fresh"); void say.offsetWidth; say.classList.add("fresh"); }
     shown = spec;
   };
   set(first);

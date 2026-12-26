@@ -236,12 +236,20 @@ for (const [name, viewport] of [["computer", DESKTOP], ["phone", PHONE]]) {
     await tools(page).first().waitFor();
     const before = await look();
     assert.deepEqual(before.map((b) => b[0]).filter((i) => i !== "detail.offline"), ["detail.mylist", "detail.rate", "detail.recommend", "detail.more"]);
+    // (every frame: a hop that is over by the time one looks is a hop)
+    await page.evaluate(() => {
+      window.__tops = [];
+      const f = () => { const b = document.querySelector('.tool[data-ui="detail.more"]'); if (b) window.__tops.push(Math.round(b.getBoundingClientRect().top)); requestAnimationFrame(f); };
+      f();
+    });
     let_();
     await play(page).waitFor();
     await page.waitForTimeout(900);
     const after = await look();
     assert.deepEqual(after.map((b) => b[0]), before.map((b) => b[0]));
     after.forEach((b, i) => assert.ok(Math.abs(b[1] - before[i][1]) <= 6, `${b[0]} moved from ${before[i][1]} to ${b[1]}`));
+    const tops = await page.evaluate(() => window.__tops);
+    assert.ok(tops.length > 1 && Math.max(...tops) - Math.min(...tops) <= 6, `on the way: ${[...new Set(tops)].join(", ")}`);
   });
 }
 
