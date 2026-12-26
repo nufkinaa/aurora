@@ -8,6 +8,7 @@ import { inMyList, setInMyList, canList } from "./mylist.js";
 import { playButton, moreButton } from "./hero.js";
 import { pageHref } from "./finds.js";
 import { playNow, playWordOf } from "./playnow.js";
+import { hereFacts } from "./formats.js";
 
 const LEAD_W = 640;
 const UI = { // what its controls are called, by where it stands
@@ -42,6 +43,7 @@ export const leadOf = (item, { episode = null, small = null, label = "Best match
     el("span", {}, show ? "Show" : "Movie"),
     item.year ? el("span", {}, String(item.year)) : null,
     ...(phone ? [] : (item.genres || []).slice(0, 2).map((g) => el("span", {}, g))),
+    ...hereFacts(item),
   ].filter(Boolean);
   const story = item.synopsis || item.overview;
   // (on a phone they have a row of their own under the picture: beside it "Resume S3 E4" left no room for the rest)

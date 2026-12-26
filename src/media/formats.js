@@ -73,4 +73,23 @@ const soundWords = ({ codec, profile, atmos, dtsx, channels, layout } = {}) => {
   return name ? `${name} ${ch}` : ch;
 };
 
-module.exports = { formats, soundWords };
+// A file that is here, in the same words: what was measured, and of its name only what a
+// measurement cannot see (HDR10+ next to HDR10; Atmos or DTS:X inside a sound of that family).
+// Plain stereo is no news: no tag.
+const measured = (meta, name = "") => {
+  if (!meta) return [];
+  const v = meta.video || {};
+  const a = (meta.audioStreams || [])[0];
+  const said = formats(name);
+  const plus = said.includes("HDR10+");
+  const out = v.hdr === "dolby-vision" ? ["Dolby Vision", plus ? "HDR10+" : v.dvCompat === 1 ? "HDR10" : null]
+    : v.hdr === "hdr10" ? [plus ? "HDR10+" : "HDR10"] : v.hdr === "hlg" ? ["HLG"] : [];
+  if (a) {
+    const c = String(a.codec || "").toLowerCase();
+    const sound = soundWords({ ...a, atmos: a.atmos || (said.includes("Dolby Atmos") && /^(eac3|truehd)$/.test(c)), dtsx: a.dtsx || (said.includes("DTS:X") && c === "dts") });
+    out.push(/^(Stereo|Mono)$/.test(sound) ? null : sound.replace(/ (2\.0|Mono)$/, ""));
+  }
+  return out.filter(Boolean);
+};
+
+module.exports = { formats, soundWords, measured };

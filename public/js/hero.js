@@ -160,7 +160,7 @@ const flowNode = (colours, shade) => {
   return c;
 };
 
-// spec: { item, why, small, big, facts: [nodes], story, actions: [nodes], p, sun, dim }
+// spec: { item, why, small, big, facts: [nodes], copy: node, story, actions: [nodes], p, sun, dim }
 export const hero = (first, { tag = "h1", cls = "" } = {}) => {
   const stars = starsBeside();
   const shade = el("div", { class: "hero-shade" });
@@ -222,6 +222,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
       name,
       spec.why ? el("div", { class: "hero-why", dir: "auto" }, spec.why) : null,
       spec.facts && spec.facts.length ? el("div", { class: "facts" }, spec.facts) : null,
+      spec.copy || null,
       spec.small ? el("div", { class: "hero-small", dir: "auto" }, spec.small) : null,
       spec.big ? el("div", { class: "hero-big" }, spec.big) : null,
       spec.story ? el("p", { class: "hero-story", dir: "auto" }, spec.story) : null,

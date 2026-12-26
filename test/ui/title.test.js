@@ -72,7 +72,7 @@ ui.test("a show opens at your episode; one press plays it; Watched up to here ti
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e3.id);
 });
 
-ui.test("an episode's row says that it is downloaded, and which one is yours: half-way, then the next; none on a show nobody began", async ({ page, goto, signIn, freshProfile, api, lib }) => {
+ui.test("an episode's row says that it is on the server, and which one is yours: half-way, then the next; none on a show nobody began", async ({ page, goto, signIn, freshProfile, api, lib }) => {
   const me = await freshProfile();
   await signIn(me);
   const imdbId = "tt9000003";
@@ -86,7 +86,7 @@ ui.test("an episode's row says that it is downloaded, and which one is yours: ha
   await open();
   assert.deepEqual(await rows(), [["1x1", 1, ""], ["1x2", 1, ""], ["1x3", 1, ""], ["1x4", 0, ""]]);
   assert.match(await row(page, "1x4").innerText(), /Not here yet/);
-  assert.match(await row(page, "1x1").locator(".ep-go").getAttribute("aria-label"), /downloaded$/);
+  assert.match(await row(page, "1x1").locator(".ep-go").getAttribute("aria-label"), /on the server$/);
 
   await api.setProgress(me, lib.e1.id, 11, lib.e1.duration);
   await open();

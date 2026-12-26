@@ -678,45 +678,6 @@ export const resBadge = (item) => {
   return tier === "1080p" ? "HD" : tier;
 };
 
-// What the file actually is, as short badges: resolution, HDR flavour, video
-// codec, audio format (Dolby Atmos, TrueHD, DTS:X, DTS-HD, DD+, DD, AAC) and
-// channel count. Reads the probe on library items and the release tags on
-// torrent sources; text only, never a logo. Returns strings, most important
-// first, so callers can cap the count.
-export const formatBadges = (item, { max = 5, codec: withCodec = true, subs: withSubs = true } = {}) => {
-  if (!item) return [];
-  const out = [];
-  const push = (t) => { if (t && !out.includes(t)) out.push(t); };
-  const tags = (item.tags || []).map((t) => String(t));
-  const h = item.height || (item.video && item.video.height) || 0;
-  const w = item.width || (item.video && item.video.width) || 0;
-  const tier = resTier(w, h);
-  if (tier) push(tier);
-  else if (item.quality && item.quality !== "SD") push(item.quality);
-  const hdr = item.video && item.video.hdr;
-  if (hdr === "dolby-vision" || tags.includes("DV")) push("Dolby Vision");
-  else if (hdr === "hdr10" || tags.includes("HDR")) push("HDR10");
-  else if (hdr === "hlg") push("HLG");
-  const a = item.audio || null;
-  const codec = a && a.codec;
-  if ((a && a.atmos) || tags.includes("Atmos")) push("Dolby Atmos");
-  else if ((a && a.dtsx)) push("DTS:X");
-  else if (codec === "truehd" || tags.includes("TrueHD")) push("TrueHD");
-  else if (codec === "dts" && /hd|ma/i.test((a && a.profile) || "") || tags.includes("DTS-HD")) push("DTS-HD");
-  else if (codec === "dts" || tags.includes("DTS")) push("DTS");
-  else if (codec === "eac3" || tags.includes("DD+")) push("DD+");
-  else if (codec === "ac3") push("Dolby Digital");
-  if (a && a.channels >= 8) push("7.1");
-  else if (a && a.channels >= 6) push("5.1");
-  const vc = item.video && item.video.codec;
-  if (withCodec) {
-    if (vc === "hevc" || tags.includes("H.265")) push("HEVC");
-    else if (vc === "av1" || tags.includes("AV1")) push("AV1");
-  }
-  if (withSubs && (item.subtitles || []).length) push("CC");
-  return out.slice(0, max);
-};
-
 // The add or the removal did not reach the server: the button has gone back
 // to what is true, and this says so.
 export const listFailedLine = (adding) =>

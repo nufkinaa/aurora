@@ -23,6 +23,7 @@ import { avatarOf } from "../avatar.js";
 import { ls, sess } from "../store.js";
 import { voteDeck } from "../votedeck.js";
 import * as G from "../groupwords.js";
+import { hereMark } from "../formats.js";
 
 const device = (() => {
   let id = ls.get("aurora-group-device");
@@ -270,7 +271,7 @@ const room = ({ page, pid, options, first, anew }) => {
     const seen = c.seenBy && c.seenBy.length ? `${G.seenLine(c.seenBy)}.` : "";
     const spec = {
       item: c, p: 1, sun: false, small: "Tonight", big: said(pick), story: c.line || null,
-      facts: [G.cardMeta(c), c.lib && "Ready to play"].filter(Boolean).map((t) => el("span", {}, t)),
+      facts: [el("span", {}, G.cardMeta(c)), c.lib && hereMark()].filter(Boolean),
       actions: [
         playButton(G.playLabel(s), (e) => { pressedPlay = true; act("choose", { key: pick.key }, e.currentTarget); }, { "data-ui": "group.play" }),
         G.hasNextPick(s) ? button("Something else", (e) => act("pick", { index: r.index + 1 }, e.currentTarget), { ui: "group.next" })

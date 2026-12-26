@@ -5,15 +5,12 @@
 import { api, forgetWarm } from "../api.js";
 import { land } from "../land.js";
 import { state } from "../state.js";
-import { el, icons, openDialog, toast, fmtBytes, formatBadges, resBadge } from "../ui.js";
+import { el, icons, openDialog, toast, fmtBytes } from "../ui.js";
+import { sharpOf, tagRow, HERE } from "../formats.js";
 import { isEarly, sourceBadge, earlyOk } from "../releaseWords.js";
 import { nameOf, readLib } from "./data.js";
 import { look, isGood, fetchCopy, jobOf } from "./get.js";
 import { playFile } from "./stream.js";
-
-const tierOf = (c) => { const r = resBadge(c); return r === "HD" ? "1080p" : r || "This copy"; };
-const FULL = { DD: "Dolby Digital", "DD+": "Dolby Digital+" };
-const wordsOf = (c) => [...formatBadges(c, { max: 4, codec: false, subs: false }).filter((f) => !/^(4K|1080p|720p|SD)$/.test(f)).map((f) => FULL[f] || f), c.sizeBytes ? fmtBytes(c.sizeBytes) : null].filter(Boolean).join(", ");
 
 // The copies that are here of the film, or of this episode.
 export const copiesOf = (t, ep = null) => (ep ? ep.files : t.lib ? (t.lib.versions || [t.lib]) : []);
@@ -40,13 +37,13 @@ const plainChoices = (streams, have) => {
     if (!s || out.some((o) => o.s === s) || have.some((c) => c.sizeBytes && Math.abs(c.sizeBytes - s.sizeBytes) < s.sizeBytes * 0.01)) return;
     out.push({ s, label });
   };
-  add(uhd[0], "4K");
+  add(uhd[0], "The sharpest picture");
   const top = biggest(hd);
-  if (top && usual && top.sizeBytes > usual.sizeBytes * 1.6) add(top, "1080p, the finest");
-  add(usual, "1080p");
+  if (top && usual && top.sizeBytes > usual.sizeBytes * 1.6) add(top, "The best of 1080p");
+  add(usual, "The best choice");
   const low = smallest(hd);
-  if (low && usual && low.sizeBytes < usual.sizeBytes * SMALL) add(low, "1080p, a small file");
-  add(sd[0], "720p");
+  if (low && usual && low.sizeBytes < usual.sizeBytes * SMALL) add(low, "A small file");
+  add(sd[0], "For a slow connection");
   return out.slice(0, 5);
 };
 
@@ -54,6 +51,35 @@ const LANG = { EN: "English", HE: "Hebrew", HI: "Hindi", FR: "French", DE: "Germ
 const langWords = (s) => {
   const l = (s.languages || []).map((c) => LANG[c] || c);
   return l.length > 3 ? `${l.length} languages` : l.length ? l.join(" and ") : null;
+};
+// What a copy was made from, off the release's own tags, and how it is packed.
+const MADE = [["REMUX", "Blu-ray, untouched"], ["BluRay", "Blu-ray"], ["WEB-DL", "Web"], ["WEBRip", "Web"], ["HDRip", "TV"]];
+const madeOf = (s) => (MADE.find(([k]) => (s.tags || []).includes(k)) || [])[1] || null;
+const PACKED = { hevc: "H.265", h265: "H.265", h264: "H.264", av1: "AV1" };
+const packedOf = (c) => (c.tags || []).find((x) => /^(H\.26[45]|AV1)$/.test(x)) || PACKED[c.video && c.video.codec] || null;
+// How many people share it: green comes fast, yellow takes a while, red may not come at all
+const sharing = (n) => [n >= 30 ? "many" : n >= 5 ? "some" : "few", n >= 30 ? "Many people share it, so it comes fast" : n >= 5 ? "A few people share it, so it can take a while" : "Hardly anybody shares it, so it may be slow or never come"];
+
+// One copy, drawn the same everywhere in this window: how sharp it is in front, then
+// a name, its picture and sound formats, and the rest as small words with icons.
+const fact = (icon, words, cls = "", title = null) => (words ? el("span", { class: `copy-fact ${cls}`.trim(), title }, el("i", { "aria-hidden": "true", html: icon }), words) : null);
+const about = (c, { name, best = false, file = null, warn = null, bad = false }) => {
+  const [much, why] = sharing(c.seeders || 0);
+  const subs = (c.subtitles || []).length;
+  return [
+    el("span", { class: "copy-sharp" }, sharpOf(c) || "?"),
+    el("span", { class: "copy-what" },
+      name ? el("b", { class: best ? "best" : "" }, best ? el("i", { "aria-hidden": "true", html: icons.star }) : null, name) : null,
+      tagRow(c, { sharp: false }),
+      el("span", { class: "copy-facts" },
+        fact(icons.size, c.sizeBytes ? fmtBytes(c.sizeBytes) : null),
+        c.seeders === undefined ? null : fact(icons.people, `${c.seeders} sharing`, `shared-${much}`, why),
+        fact(icons.disc, [madeOf(c), packedOf(c)].filter(Boolean).join(", ") || null),
+        fact(icons.globe, langWords(c)),
+        fact(icons.cc, subs ? `${subs} subtitle${subs === 1 ? "" : "s"}` : null)),
+      file ? el("small", { class: "copy-file", dir: "auto" }, file) : null,
+      warn ? el("small", { class: `copy-warn${bad ? " bad" : ""}` }, el("i", { "aria-hidden": "true", html: icons.warn }), warn) : null),
+  ];
 };
 
 // onChange(): the page draws itself again. onGet(job): something is on its way. onPick(ep):
@@ -64,7 +90,7 @@ export const openVersions = (t, ep, { onChange, onGet, onPick, all = false }) =>
   let found = null;
   let filter = null;
   const sources = t.canGet && !(state.profile && state.profile.kids);
-  const d = openDialog({ title: "Versions", sub: name, size: "m", cls: "versions", back: () => (page === "all" && !all ? main() : d.close("esc")) });
+  const d = openDialog({ title: "Versions", sub: name, size: "l", cls: "versions", back: () => (page === "all" && !all ? main() : d.close("esc")) });
   const bar = el("div", { class: "file-bar hidden" }); // between the head and the list: it stays while the files scroll
   d.body.before(bar);
   const open = () => d.wrap.isConnected && !d.wrap.classList.contains("leaving");
@@ -83,16 +109,16 @@ export const openVersions = (t, ep, { onChange, onGet, onPick, all = false }) =>
 
   const hereRow = (c) => {
     const on = c.id === usedId();
-    return el("button", { type: "button", class: "line version focusable", role: "radio", "aria-checked": String(on), "data-ui": "detail.source.play", onclick: async (e) => {
+    return el("button", { type: "button", class: "line version copy focusable", role: "radio", "aria-checked": String(on), "data-ui": "detail.source.play", onclick: async (e) => {
       if (c.id === usedId()) return;
       const row = e.currentTarget;
       row.classList.add("busy");
       try { await choose(t, ep, c.id); onChange(); if (onPick && open()) { d.close("picked"); return onPick(cur()); } if (open()) main(); land(d.body.querySelector("[aria-checked=true]")); } catch { row.classList.remove("busy"); toast("That didn't work. Try again."); }
-    } }, el("span", {}, el("b", {}, tierOf(c)), el("small", { dir: "auto" }, wordsOf(c) || c.fileName || "")), el("span", { class: "version-tick", "aria-hidden": "true", html: on ? icons.check : "" }));
+    } }, ...about(c, { name: on ? "Play uses this one" : "Use this one", file: c.fileName || null }), el("span", { class: "version-tick", "aria-hidden": "true", html: on ? icons.check : "" }));
   };
-  const getRow = ({ s, label }) => el("button", { type: "button", class: "line version focusable", "data-ui": "detail.source.download", onclick: (e) => get(s, e.currentTarget) },
-    el("span", {}, el("b", {}, label), el("small", {}, [...(s.formats || []).slice(0, 3), langWords(s), fmtBytes(s.sizeBytes)].filter(Boolean).join(", "))),
-    el("span", { class: "version-get", "aria-hidden": "true", html: icons.plus }));
+  const getRow = ({ s, label }) => el("button", { type: "button", class: "line version copy focusable", "data-ui": "detail.source.download", title: s.release || s.filename || null, onclick: (e) => get(s, e.currentTarget) },
+    ...about(s, { name: label, best: !!s.recommended }), el("span", { class: "version-get", "aria-hidden": "true", html: icons.download }));
+  const head = (icon, words, count) => el("h3", { class: "version-head" }, el("i", { "aria-hidden": "true", html: icon }), words, count ? el("span", { class: "count" }, String(count)) : null);
 
   const main = () => {
     page = "main";
@@ -100,8 +126,9 @@ export const openVersions = (t, ep, { onChange, onGet, onPick, all = false }) =>
     const here = copiesOf(t, cur());
     const more = el("div", { class: "version-more" });
     d.set({ title: "Versions", sub: name, body: [
-      here.length ? el("div", { role: "radiogroup", "aria-label": "Here" }, here.map(hereRow)) : null,
-      sources ? el("h3", { class: "version-head" }, here.length ? "Get another" : "Get one") : null,
+      here.length ? head(icons.play, HERE) : null,
+      here.length ? el("div", { class: "of-here", role: "radiogroup", "aria-label": HERE }, here.map(hereRow)) : null,
+      sources ? head(icons.download, here.length ? "Get another" : "Get one") : null,
       sources ? more : null,
     ], focus: () => d.body.querySelector("[aria-checked=true]") || d.head.querySelector(".modal-x") });
     if (!sources) return;
@@ -112,40 +139,40 @@ export const openVersions = (t, ep, { onChange, onGet, onPick, all = false }) =>
         going ? el("p", { class: "modal-text" }, "One is on its way already.") : null,
         ...list.map(getRow),
         !list.length ? el("p", { class: "modal-text" }, found.failed ? "The search didn't answer. Try again in a moment." : (found.release && found.release.line) || "Nothing else fits right now.") : null,
-        found.streams.length ? el("button", { type: "button", class: "line version focusable", "data-ui": "detail.sources.more", onclick: everything }, el("b", {}, "All files"), el("span", { class: "val", html: `<span>${found.streams.length}</span>${icons.chevronRight}` })) : null,
+        found.streams.length ? el("button", { type: "button", class: "line version focusable", "data-ui": "detail.sources.more", onclick: everything }, el("b", {}, "All files, with every detail"), el("span", { class: "val", html: `<span>${found.streams.length}</span>${icons.chevronRight}` })) : null,
       ].filter(Boolean));
     };
     if (found) return fillIn();
-    more.append(...[0, 1, 2].map(() => el("div", { class: "line version", "aria-hidden": "true" }, el("span", {}, el("i", { class: "skeleton", style: "width:86px;height:17px" }), el("i", { class: "skeleton", style: "width:190px;height:13px" })))));
+    more.append(...[0, 1, 2].map(() => el("div", { class: "line version copy", "aria-hidden": "true" }, el("span", { class: "copy-sharp" }, el("i", { class: "skeleton", style: "width:44px;height:20px" })), el("span", { class: "copy-what" }, el("i", { class: "skeleton", style: "width:150px;height:17px" }), el("i", { class: "skeleton", style: "width:230px;height:13px" })))));
     look(t, ep).then((r) => { found = r; if (open() && page === "main") fillIn(); });
   };
 
   const everything = () => {
     page = "all";
-    const qs = ["2160p", "1080p", "720p", "SD"].filter((q) => found.streams.some((s) => s.quality === q));
+    const tierOf = (s) => (["2160p", "1080p", "720p"].includes(s.quality) ? s.quality : "SD");
+    const qs = ["2160p", "1080p", "720p", "SD"].filter((q) => found.streams.some((s) => tierOf(s) === q));
+    const nameOfTier = (q) => (q === "2160p" ? "4K" : q === "SD" ? "Less than 720p" : q);
     const list = el("div", {});
     const paint = () => {
-      const shown = found.streams.filter((s) => !filter || s.quality === filter);
-      list.replaceChildren(...shown.map((s) => {
+      const rows = (q) => found.streams.filter((s) => tierOf(s) === q).map((s) => {
         const warn = [sourceBadge(s), s.dubbed && "Dubbed", s.badHere && `Reported here: ${s.badHere.label}`].filter(Boolean).join(", ");
         return el("div", { class: "file" },
-          el("button", { type: "button", class: "line version focusable", "data-ui": "detail.source.download", title: s.release || s.filename || "", onclick: (e) => get(s, e.currentTarget) },
-            el("span", {}, el("b", { dir: "auto" }, s.release || s.filename || "A file without a name"),
-              el("small", {}, [s.quality === "2160p" ? "4K" : s.quality, ...(s.formats || []).slice(0, 2), langWords(s), s.sizeBytes ? fmtBytes(s.sizeBytes) : null, `${s.seeders || 0} sharing`].filter(Boolean).join(", ")),
-              warn ? el("small", { class: isEarly(s) || s.badHere ? "bad" : "" }, warn) : null)),
+          el("button", { type: "button", class: "line version copy focusable", "data-ui": "detail.source.download", title: s.release || s.filename || null, onclick: (e) => get(s, e.currentTarget) },
+            ...about({ ...s, seeders: s.seeders || 0 }, { name: s.recommended ? "The best choice" : null, best: !!s.recommended, file: s.release || s.filename || "A file without a name", warn: warn || null, bad: isEarly(s) || !!s.badHere }), el("span", { class: "version-get", "aria-hidden": "true", html: icons.download })),
           el("button", { type: "button", class: "icon-btn focusable", "aria-label": `Play it now, without keeping it: ${s.release || ""}`, title: "Play it now, without keeping it", "data-ui": "detail.sources", html: icons.play, onclick: async () => {
             if (!(await earlyOk(s, "play"))) return;
             d.close("got");
             playFile(t, ep, s, found.streams);
           } }));
-      }));
+      });
+      list.replaceChildren(...(filter ? rows(filter) : qs.flatMap((q) => { const l = rows(q); return [qs.length > 1 ? head(icons.film, nameOfTier(q), l.length) : null, ...l].filter(Boolean); })));
     };
     paint();
     const words = qs.length > 1 ? el("div", { class: "words", role: "tablist", "aria-label": "Sharpness" }, [null, ...qs].map((q) => el("button", { type: "button", class: "focusable", role: "tab", "aria-selected": String(q === filter), "data-ui": "detail.sources.fold", onclick: (e) => {
       filter = q;
       for (const b of words.children) b.setAttribute("aria-selected", String(b === e.currentTarget));
       paint();
-    } }, q === null ? "All" : q === "2160p" ? "4K" : q))) : null;
+    } }, q === null ? "All" : q === "2160p" ? "4K" : q === "SD" ? "Less" : q))) : null;
     const back = all ? null : el("button", { type: "button", class: "icon-btn focusable", "aria-label": "Back to the choices", html: icons.chevronLeft, onclick: main });
     bar.replaceChildren(...[back, words].filter(Boolean));
     bar.classList.toggle("hidden", !bar.children.length);

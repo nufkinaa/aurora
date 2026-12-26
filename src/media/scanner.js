@@ -135,7 +135,7 @@ const naturalCompare = (a, b) => naturalCollator.compare(a, b);
 
 // A multi-dub file's audio streams, for the player's audio menu — only when
 // there is a choice to make (one track = nothing to list).
-const { soundWords } = require("./formats");
+const { soundWords, measured } = require("./formats");
 const audioTracksOf = (meta) => {
   const list = (meta && meta.audioStreams) || [];
   if (list.length < 2) return undefined;
@@ -715,6 +715,7 @@ const filmFile = (root, dir, videoFile) => {
     video: (meta && meta.video) || null,
     audio: (meta && meta.audioStreams && meta.audioStreams[0]) || null,
     audioTracks: audioTracksOf(meta),
+    formats: measured(meta, videoFile),
     sizeBytes: stat ? stat.size : 0,
     addedAt: stat ? stat.mtimeMs : 0,
     subtitles: buildSubtitleTracks(videoAbs, videoRel, videoFile, dir, [], id),
@@ -850,6 +851,7 @@ const scanShows = function* () {
                   ? meta.audioStreams[0]
                   : null,
               audioTracks: audioTracksOf(meta),
+              formats: measured(meta, e.name),
               sizeBytes: stat ? stat.size : 0,
               addedAt: stat ? stat.mtimeMs : 0,
               subtitles: buildSubtitleTracks(abs, rel, e.name, dir, extraDirs, id),

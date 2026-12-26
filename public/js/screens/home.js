@@ -16,6 +16,7 @@ import { fromHome as prefetchFromHome, spare, warmTitle, warmOnReach, whenSpare 
 import { homeUsable } from "../telemetry.js"; // [analytics]
 import { wrappedPromo } from "../wrappedPromo.js";
 import { track } from "../usage.js";
+import { hereFacts } from "../formats.js";
 import { ls } from "../store.js";
 
 // Home's last answer, per profile. Coming back to Home paints from it at
@@ -174,7 +175,7 @@ const pickSpec = (item, { onMore }) => {
       item.year ? el("span", {}, String(item.year)) : null,
       item.type === "show" ? el("span", {}, "Show") : item.duration ? el("span", {}, fmtDuration(item.duration)) : null,
       (item.genres || [])[0] ? el("span", { class: "kind" }, item.genres[0]) : null,
-      item.source === "stream" && !item.ready ? el("span", {}, "Not here yet") : null, // (Play fetches it: its page says how long)
+      ...hereFacts(item), // (not yet: Play fetches it, and its page says how long)
     ].filter(Boolean),
     story: item.synopsis || null,
     actions: [

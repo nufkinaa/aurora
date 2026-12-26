@@ -10,6 +10,7 @@ import { attachMenu, canPlay, openCardMenu, playItem } from "./cardmenu.js";
 import { warmTitle, warmPress, warmStart, warmOnReach } from "./prefetch.js";
 import { warmFirst, warmAllowed, warmScrolling } from "./warm.js";
 import { land } from "./land.js";
+import { isHere, HERE } from "./formats.js";
 
 // It resumes where it SAYS: its own place, when that is newer than what this
 // tab knows (watched on the TV since), is what the player starts from.
@@ -83,12 +84,14 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
     : waiting > 1 ? `${waiting} new episodes`
     : waiting ? "New episode"
     : isNew ? "New" : null;
+  // ...and whether it is on the server: the little play mark its episodes wear too
+  const here = !going && isHere(item);
 
   const still = episode ? item.backdrop || landscapeOf(item) || item.cover : landscape ? landscapeOf(item) || item.backdrop || item.cover : item.cover || item.poster || backupPosterUrl(item);
   const node = el("button", {
     type: "button", "data-ui": "card.open",
     class: `card focusable${landscape ? " wide" : words ? " told" : ""}${share !== null && share >= 0.05 ? " has-track" : ""}`,
-    "aria-label": [name, words ? words(item) : fact, mark].filter(Boolean).join(", "),
+    "aria-label": [name, words ? words(item) : fact, mark, here && HERE.toLowerCase()].filter(Boolean).join(", "),
     title: item.why || null, // a suggestion says why it is here
     onclick: () => open(item),
   },
@@ -96,6 +99,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
       still
         ? posterImg(still, name, "card-poster", "card-fallback", { w: landscape ? 380 : 200, eager, backup: landscape ? artUrl(item.backdrop || item.cover || null, 380) : backupPosterUrl(item) })
         : el("div", { class: "card-fallback" }, name),
+      here ? el("span", { class: "on-server", title: HERE, "aria-hidden": "true", html: icons.play }) : null,
       mark ? el("span", { class: "mark", "aria-hidden": "true" }, landscape ? mark : mark.replace(/ episodes?$/i, "")) : null, // (a poster is narrow: "5 new")
       share !== null && share >= 0.05 ? el("div", { class: "track", style: `--p:${share.toFixed(4)}` }, el("i")) : null),
     landscape ? el("div", { class: "card-words", "aria-hidden": "true" },
