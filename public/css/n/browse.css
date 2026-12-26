@@ -71,7 +71,7 @@
 .find-person { display: inline-flex; align-items: center; gap: 13px; margin: 0 calc(var(--x) + var(--safe-l)) 14px; padding: 4px 10px 4px 4px; border-radius: 999px; text-align: start; }
 .find-face { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; overflow: hidden; background: #2a2645; display: grid; place-items: center; } .find-face img { object-position: 50% 20%; } .find-letter { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; font-size: 1.15rem; color: var(--ink-2); }
 .find-name { display: block; font-size: 1.25rem; font-weight: 680; letter-spacing: -.02em; } @media (hover: hover) { .find-person:hover .find-name { color: #fff; } } .find-person.large .find-face { width: 72px; height: 72px; } .find-person.large .find-name { font-size: 1.9rem; font-weight: 730; letter-spacing: -.03em; line-height: 1.15; }
-.find-places svg { display: block; width: 20px; height: 20px; color: var(--ink-3); }
+.find-choose { display: flex; gap: inherit; } .find-places svg { display: block; width: 20px; height: 20px; color: var(--ink-3); }
 .find-films .card-meta { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .finding .card { align-self: start; } .finding .card-words.plain { padding-inline-end: 0; } .finding .card-words.plain .card-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.28; }
 .find-films .grid-note { justify-content: flex-start; padding-top: 0; }
@@ -99,7 +99,7 @@
 }
 @media (--phone) {
   .find-best { grid-template-columns: 116px minmax(0, 1fr); align-items: center; gap: 17px; padding-bottom: 22px; } .find-art { aspect-ratio: 2 / 3; } .find-title { font-size: 1.45rem; letter-spacing: -.026em; } .find-say .facts { text-align: start; margin-top: 7px; font-size: .92rem; } .find-story { display: none; } .find-episode { margin-top: 7px; font-size: .98rem; } .find-best > .find-acts { grid-column: 1 / -1; flex-wrap: wrap; gap: 8px; margin-top: 0; } .find-acts > :is(.btn-primary, .btn-ghost) { flex: 1; padding-inline: 8px; } .find-acts > .btn-icon { flex: none; } .btn-ghost { height: 54px; }
-  .find-places { gap: 22px; margin-bottom: 14px; white-space: nowrap; } .find-places a { font-size: 1.22rem; } .find-places svg { display: none; }
+  .find-places { flex-wrap: wrap; gap: 0 22px; margin-bottom: 14px; white-space: nowrap; } .find-places a { font-size: 1.22rem; } .find-places svg { display: none; }
   .find-films .grid { grid-template-columns: 1fr; gap: 14px; } .find-films .card { display: flex; align-items: center; gap: 15px; contain-intrinsic-size: auto 118px; } .find-films .card-pic { flex: none; width: 78px; } .find-films .card-words { min-width: 0; padding: 0; } .find-films .card-name { font-size: 1.06rem; }
   .find-start { display: block; margin-bottom: 24px; } .find-list { margin-bottom: 22px; }
   .find-person.large .find-face { width: 60px; height: 60px; } .find-person.large .find-name { font-size: 1.55rem; } .find-heading { font-size: 1.19rem; }
@@ -108,20 +108,25 @@
 /* Help me choose: one title, as large as the screen lets it be */
 .choosing { position: relative; }
 /* (the words stand in the flow: however large they are set, they push the page longer and never go under the line above) */
-.choose-hero { display: flex; align-items: flex-end; height: auto; min-height: min(calc(100svh - 92px), 1100px); padding-top: calc(var(--bar-h) + 62px); }
+.choose-hero { display: flex; align-items: flex-end; height: auto; min-height: min(calc(100svh - var(--dock-h) - 92px), 1100px); padding-top: calc(var(--bar-h) + 62px); }
 .choose-hero .hero-say { position: relative; left: 0; right: 0; bottom: 0; margin: 0 var(--x) calc(var(--bend) + 58px) calc(var(--x) + var(--safe-l)); }
 .choose-kinds { position: absolute; z-index: 3; top: calc(var(--bar-h) + 4px); left: calc(var(--x) + var(--safe-l)); right: var(--x); text-shadow: 0 1px 12px rgba(0, 0, 0, .6); } .choose-kinds > * { color: rgba(244, 243, 250, .74); }
 @media (max-width: 999px) { .choosing .hero-art::after { background: linear-gradient(180deg, rgba(7, 7, 13, .62), transparent 26%), linear-gradient(90deg, rgba(7, 7, 13, .84), rgba(7, 7, 13, .50) 36%, transparent 68%), linear-gradient(0deg, rgba(7, 7, 13, .74), transparent 50%); } }
 .choose-hero .hero-small { max-width: 34em; line-height: 1.45; }
-.choose-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 92px; padding: 8px calc(var(--x) + var(--safe-r)) 24px calc(var(--x) + var(--safe-l) - 12px); }
+.choose-foot > :last-child { flex: none; } .choose-foot [data-ui="choose.back"] { flex: 0 1 auto; min-width: 0; } .choose-foot [data-ui="choose.back"] > [dir] { overflow: hidden; text-overflow: ellipsis; }
+.choose-foot { display: flex; align-items: center; gap: 14px; min-height: 92px; padding: 8px calc(var(--x) + var(--safe-r)) 24px calc(var(--x) + var(--safe-l) - 12px); }
 @media (--phone) {
   .choosing .hero-art::after { background: linear-gradient(180deg, rgba(7, 7, 13, .72), transparent 30%), linear-gradient(0deg, rgba(7, 7, 13, .95) 14%, rgba(7, 7, 13, .72) 46%, transparent 78%); }
   .choose-hero { min-height: calc(100svh - var(--dock-h) - 58px); } .choose-hero .hero-say { width: 100%; margin: 0 18px calc(var(--bend) + 40px); } .choose-foot { justify-content: center; min-height: 58px; padding: 4px 18px 10px; } .choose-kinds { justify-content: safe center; right: calc(var(--x) + var(--safe-r)); }
   .choose-hero .hero-do .btn-primary { flex: 1 0 100%; } .choose-hero .hero-do .btn:not(.btn-icon, .btn-primary) { flex: 1; }
 }
 @media (--phone) and (max-height: 700px) { .choose-hero .hero-story { display: none; } }
+/* (a low screen, between the bars of a browser: what stands under the title is seen too, and not behind the dock) */
+@media (--phone) and (max-height: 620px) { .choose-hero { padding-top: calc(var(--bar-h) + 44px); } .choose-hero .hero-say { margin-bottom: calc(var(--bend) + 10px); } .choose-hero .logo-art { height: 62px; } .choose-hero :is(.facts, .hero-small) { margin-top: 9px; } .choose-hero .hero-do { margin-top: 13px; } }
 @media (max-height: 480px) { .choose-hero { min-height: calc(100svh - var(--dock-h)); padding-top: calc(var(--bar-h) + 38px); } .choose-hero .hero-say { margin-bottom: calc(var(--bend) + 18px); } .choose-hero .hero-small { margin-top: 6px; } .choose-hero .hero-do .btn-primary { flex: 1; } .choose-kinds { top: calc(var(--bar-h) - 8px); } }
-.home-choose { display: flex; width: max-content; margin: 8px auto 64px; }
+.home-choose { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 8px var(--x) 64px; }
+@media (--phone) { .home-choose { margin-inline: 18px; } .home-choose .btn { flex: 1 0 auto; max-width: 260px; padding-inline: 8px; } }
+@media (max-width: 350px) { .home-choose .btn { padding-inline: 4px; font-size: .94rem; } .choose-foot { gap: 0; padding-inline: 8px; } .choose-foot .btn { padding-inline: 9px; } }
 
 /* A franchise in order */
 .in-order .words { grid-column: 2 / -1; justify-content: flex-start; padding-top: 8px; } .in-order .browse-head { min-height: 0; } .find-small { margin-bottom: 7px; font-weight: 600; color: var(--ink-2); }
@@ -157,4 +162,4 @@
 .person-story { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 3em; margin-bottom: 22px; text-align: start; line-height: 1.5; color: var(--ink-2); border-radius: 6px; } .person-story[hidden] { display: none; } .person-story.open { -webkit-line-clamp: none; } @media (hover: hover) { .person-story:hover { color: var(--ink); } }
 .person .grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 22px 16px; padding: 4px 0 12px; } .person .card { align-self: start; } .person .card-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.28; } .person .card-words.plain { padding: 0; } .person .card-meta { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; }
 @media (--phone) { .person { height: 100%; } .person .modal-head { gap: 15px; padding: 14px 10px 14px 18px; } .person .modal-title { font-size: 1.5rem; } .person .modal-head .person-face { width: 74px; height: 74px; border-radius: 23px; font-size: 1.5rem; } .person .modal-body { padding: 4px 18px 24px; } .person .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 11px; } }
-@media (max-width: 350px) { .find-places, .browse-kinds { gap: 14px; } .find-places a { font-size: 1.08rem; } }
+@media (max-width: 350px) { .find-places { gap: 0 14px; } .browse-kinds { gap: 14px; } .find-places a { font-size: 1.08rem; } }

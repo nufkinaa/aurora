@@ -398,7 +398,9 @@ export const renderHome = async (root) => {
   const watched = [state.progress, state.streamProgress, state.episodeProgress].some((p) => p && Object.keys(p).length);
   const promo = watched && !isKids() && wrappedPromo(state.profile); // the year, until 1 January
   if (promo) promo.classList.add("home-year");
-  under.append(rowsHost, el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
+  under.append(rowsHost, el("div", { class: "home-choose" },
+    el("a", { class: "btn focusable", href: "#/choose", "data-ui": "home.choose" }, "Help me choose"), // (screens/choose.js)
+    isKids() ? null : el("a", { class: "btn focusable", href: "#/group", "data-ui": "home.together" }, "Choose together"))); // (screens/group.js)
 
   const lines = [parties, promo].filter(Boolean);
   let placed = false;

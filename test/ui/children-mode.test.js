@@ -105,6 +105,9 @@ ui.test("turned on over an open Home: nothing for grown-ups is painted meanwhile
   assert.deepEqual(await page.evaluate(() => window.__seen), [], "a film for grown-ups stood on Home in Children mode");
   await goto("#/choose");
   await page.locator(".choosing .empty", { hasText: "Nothing for this age yet" }).waitFor();
+  await goto("#/search");
+  await page.waitForSelector('[data-ui="search.choose"]');
+  assert.equal(await page.locator('[data-ui="search.together"], [data-ui="home.together"]').count(), 0, "choosing together is not for a child");
   await goto("#/");
   await page.click("#face");
   await page.click('[data-ui="child.open"]');
