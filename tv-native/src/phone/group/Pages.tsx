@@ -9,6 +9,7 @@ import {asItem, cardMeta, currentPick, forLine, GroupSession, GroupSettings, has
 import {groupApi} from '../../groupPickApi';
 import {isTie, pickSays} from '../../groupPickTv';
 import {useCalm} from '../../play/anim';
+import {HERE} from '../../title/formats';
 import type {useGroup} from '../../useGroup';
 import {phoneNative} from '../native';
 import Bone from '../ui/Bone';
@@ -165,7 +166,7 @@ export function Result({g, s, onMore}: {g: Group; s: GroupSession; onMore: (line
         share={calm ? 1 : lit}
         small={beside ? null : 'Tonight'}
         big={pickSays(pick)}
-        facts={[...cardMeta(c).split(' · '), c.lib && 'Ready to play']}
+        facts={[...cardMeta(c).split(' · '), c.lib && {here: HERE}]}
         story={beside ? null : c.line}
         after={note ? <Text style={[type.body, st.note]}>{note}</Text> : null}>
         <View style={st.pickActs}>

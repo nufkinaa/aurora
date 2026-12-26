@@ -22,10 +22,13 @@ import com.facebook.react.uimanager.PixelUtil
 /**
  * What a card shows over its picture. `pct`: 0 to 100, -1 = no bar. `tile`: the words of a card without a picture.
  * `going`: what somebody is in the middle of: a point of light where they are, and its name may take two lines.
- * `mine`: a word over the name, for the episode they are at. `here`: its file is on the server, a play mark says so.
+ * `mine`: a word over the name, for the episode they are at. `here`: its file is on the server, a play mark says so,
+ * before an episode's last line, and in the corner of a poster.
  */
 data class CardContent(val title: String = "", val sub: String = "", val pct: Int = -1, val tile: String = "", val going: Boolean = false, val mine: String = "", val here: Boolean = false) {
-  val any get() = title.isNotEmpty() || sub.isNotEmpty() || pct >= 0 || tile.isNotEmpty() || mine.isNotEmpty() || here
+  /** Something lies on the picture's foot. */
+  val foot get() = title.isNotEmpty() || sub.isNotEmpty() || pct >= 0 || tile.isNotEmpty() || mine.isNotEmpty()
+  val any get() = foot || here
 }
 
 /**
@@ -105,8 +108,10 @@ object CardWords {
       if (c.going) light(canvas, box.left + box.width() * c.pct / 100f, box.centerY())
       foot = box.top - dp(8f)
     }
-    val side = if (c.here) sub.textSize * 0.8f else 0f
-    if (c.here) plays(canvas, pad, foot - sub.fontSpacing / 2, side)
+    if (c.here && poster) corner(canvas)
+    val before = c.here && !poster
+    val side = if (before) sub.textSize * 0.8f else 0f
+    if (before) plays(canvas, pad, foot - sub.fontSpacing / 2, side, UiTheme.ink)
     if (c.tile.isNotEmpty()) {
       // no picture: the words have all of the card above the bar
       val top = h - foot
@@ -118,7 +123,7 @@ object CardWords {
       return
     }
     // (who a title is from may take two lines, each of which ends by itself: a poster is too narrow for both on one)
-    var taken = if (c.here) (side + dp(5f)).toInt() else 0 // (the lowest line begins after the mark)
+    var taken = if (before) (side + dp(5f)).toInt() else 0 // (the lowest line begins after the mark)
     for ((text, paint) in c.sub.split('\n').asReversed().map { it to sub } + (c.title to if (poster) name else title) + (c.mine to mine)) {
       if (text.isEmpty()) continue
       if (paint === mine) paint.shader = alongTrack(mine.measureText(text))
@@ -143,8 +148,20 @@ object CardWords {
       cubicTo(13.8f, -0.8f, 13.8f, 0.8f, 12.6f, 1.6f); lineTo(2.5f, 8.1f); cubicTo(1.4f, 8.8f, 0f, 8f, 0f, 6.7f); close()
     }
   }
-  private fun plays(canvas: Canvas, x: Float, y: Float, side: Float) {
-    mark.color = UiTheme.ink
+  /** The same in a poster's corner, dark on a green disc: it starts at once. */
+  private fun corner(canvas: Canvas) {
+    val r = dp(12f)
+    val at = dp(8f) + r
+    mark.color = GREEN
+    mark.setShadowLayer(dp(5f), 0f, dp(1f), 0x80000000.toInt())
+    canvas.drawCircle(at, at, r, mark)
+    mark.clearShadowLayer()
+    plays(canvas, at - dp(3.6f), at, dp(9.6f), 0xFF062417.toInt())
+  }
+  private val GREEN = 0xFF6FF0B4.toInt()
+
+  private fun plays(canvas: Canvas, x: Float, y: Float, side: Float, ink: Int) {
+    mark.color = ink
     canvas.save()
     canvas.translate(x, y)
     canvas.scale(side / 16.5f, side / 16.5f)

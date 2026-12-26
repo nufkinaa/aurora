@@ -1,7 +1,7 @@
 // One title, put together: what is here, what the catalogue knows, and how far this person is.
 // Pure (the website's js/title/data.js).
 import type {Copy, DiscoverMeta, Episode, HeroItem, Item, MarkEntry, Progress, ProfileState} from '../api';
-import {fmtAirDate, resBadge, resolveAirStates} from '../detailLogic';
+import {fmtAirDate, resolveAirStates} from '../detailLogic';
 import {plainText} from '../leadWords';
 import {lengthWords} from '../when';
 import {runtimeToSeconds} from '../playBest';
@@ -277,19 +277,7 @@ export function foldAt(t: Title, s: ProfileState | null, season: SeasonOf, place
   return at >= 2 ? at : 0;
 }
 
-// ---- one file, told from another ------------------------------------------------------------------------------
-const AUDIO: Record<string, string> = {truehd: 'TrueHD', dts: 'DTS', eac3: 'Dolby Digital+', ac3: 'Dolby Digital'};
-const PICTURE: Record<string, string> = {'dolby-vision': 'Dolby Vision', hdr10: 'HDR10', hlg: 'HLG'};
-export const tierOf = (c: Copy): string => {
-  const r = resBadge(c.height, c.width);
-  return r === 'HD' ? '1080p' : r || 'This copy';
-};
-export const copyWords = (c: Copy): string => {
-  const a = c.audio;
-  const codec = (a && a.codec) || '';
-  const sound = a?.atmos ? 'Dolby Atmos' : a?.dtsx ? 'DTS:X' : codec === 'dts' && /hd|ma/i.test(a?.profile || '') ? 'DTS-HD' : AUDIO[codec];
-  return [PICTURE[c.video?.hdr || ''], sound].filter(Boolean).join(', ') || c.fileName || '';
-};
+// ---- its files -------------------------------------------------------------------------------------------------
 /** The files that are here of the film, or of this episode. */
 export const copiesOf = (t: Title, ep: Ep | null): Copy[] => (ep ? ep.files : t.lib ? t.lib.versions || [t.lib] : []);
 

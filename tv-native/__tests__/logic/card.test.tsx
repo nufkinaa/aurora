@@ -103,11 +103,11 @@ describe('the words', () => {
   test('who it is from: each on a line of its own, one line is wider than a poster', () => {
     show({cover: '/img/abc', meta: 'From Dana and Avi', hh: {key: 'k', from: [{id: 'd', name: 'Dana', at: 2}, {id: 'a', name: 'Avi', at: 1}]} as never}, {caption: true});
     expect(plain(face().props.sub)).toBe('From Dana\nand Avi');
-    expect(read()).toBe('Silo, From Dana and Avi');
+    expect(read()).toBe('Silo, From Dana and Avi, on the server');
   });
   test('TalkBack reads every card, one whose picture says it all too', () => {
     show({type: 'show', cover: '/img/abc'});
-    expect(read()).toBe('Silo');
+    expect(read()).toBe('Silo, on the server');
     act(() => r.unmount());
     show({id: 'e4', showId: 'sh', showTitle: 'Silo', title: 'Truth', season: 2, episode: 4}, row);
     expect(read()).toBe('Silo, S2 E4');

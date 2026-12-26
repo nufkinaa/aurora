@@ -15,6 +15,8 @@ import {sizedArt} from '../../cardArt';
 import Ends from '../../components/Ends';
 import {imdbOf} from '../../leadWords';
 import AuroraHeroArt from '../../specs/AuroraHeroArtNativeComponent';
+import {HereMark, Tags} from '../../title/CopyWords';
+import type {Tag} from '../../title/formats';
 import {endsWords} from '../../when';
 import {colors, EASE, motion, ramp, size, space, tight, type} from '../theme';
 
@@ -69,7 +71,7 @@ export const useSideways = () => {
   return width > height;
 };
 
-export type Fact = string | {score: number | string} | {ends: number};
+export type Fact = string | {score: number | string} | {ends: number} | {/** on the server */ here: string} | {tags: Tag[]};
 type Props = {
   item: HeroItem;
   /** its drawn name, when that is not the catalogue's: a file on this phone; null: it has none */
@@ -79,6 +81,8 @@ type Props = {
   /** how strongly the light shines (a title seen to its end: faintly) */
   power?: number;
   facts?: (Fact | null | undefined | false)[];
+  /** under the facts: is it on the server, and what is it */
+  copy?: React.ReactNode;
   /** the line over the big fact: an episode's number and name */
   small?: string | null;
   /** the line over the facts: why it is suggested */
@@ -124,7 +128,7 @@ function useSwipe(onSwipe: Props['onSwipe']) {
   return swipe;
 }
 
-export default function Hero({item, name, share = 0, power, facts, small, why, big, story, children, after, waiting, height, low, onSwipe}: Props) {
+export default function Hero({item, name, share = 0, power, facts, copy, small, why, big, story, children, after, waiting, height, low, onSwipe}: Props) {
   const usual = useHeroHeight();
   const h = height || usual;
   const beside = useSideways();
@@ -153,7 +157,7 @@ export default function Hero({item, name, share = 0, power, facts, small, why, b
       </Art>
       {beside ? <Shade out={out} /> : null}
       <Animated.View style={[s.say, (own || low) && s.sayLow, low === 'least' && s.sayLeast, beside && s.sayBeside, beside && own && s.sayPast, beside && !!after && s.sayWide, {opacity: Animated.multiply(up, swipe.opacity), transform: [{translateX: swipe.x}, {translateY: Animated.subtract(up.interpolate({inputRange: [0, 1], outputRange: [10, 0]}), lift)}]}]}>
-        <Say item={item} name={name} facts={facts} small={small} why={why} low={low} big={big} story={beside && by ? null : story} />
+        <Say item={item} name={name} facts={facts} copy={copy} small={small} why={why} low={low} big={big} story={beside && by ? null : story} />
         {beside && after ? (
           // (there is no height for two rows of them)
           <View style={s.oneRow}>
@@ -202,7 +206,7 @@ export function Art({item, share = 0, power, bend, out, children}: {item: HeroIt
 export const Shade = ({out}: {out?: ViewStyle | null}) => <View pointerEvents="none" style={[s.shade, out]} />;
 
 /** Its name, its facts and a line or two about it. */
-export function Say({item, name, facts, small, why, low, big, story}: Pick<Props, 'item' | 'name' | 'facts' | 'small' | 'why' | 'low' | 'big' | 'story'>) {
+export function Say({item, name, facts, copy, small, why, low, big, story}: Pick<Props, 'item' | 'name' | 'facts' | 'copy' | 'small' | 'why' | 'low' | 'big' | 'story'>) {
   const beside = useSideways();
   const shown = low && why ? [] : (facts || []).filter((f): f is Fact => !!f); // (there is room for one of them)
   return (
@@ -214,6 +218,7 @@ export function Say({item, name, facts, small, why, low, big, story}: Pick<Props
         </Text>
       ) : null}
       {shown.length ? <Facts of={shown} left={beside} close={!!why} /> : null}
+      {copy}
       {small ? (
         <Text style={[type.name, s.small, beside && s.left]} numberOfLines={2} textBreakStrategy="balanced">
           {small}
@@ -231,7 +236,7 @@ export function Say({item, name, facts, small, why, low, big, story}: Pick<Props
   );
 }
 
-const said = (f: Fact) => (typeof f === 'string' ? f : 'ends' in f ? endsWords(f.ends) : `Score ${f.score}`);
+const said = (f: Fact) => (typeof f === 'string' ? f : 'ends' in f ? endsWords(f.ends) : 'here' in f ? f.here : 'tags' in f ? f.tags.map(t => t.words).join(', ') : `Score ${f.score}`);
 /** What there is to know at a glance, a dot between each: the score with its star, the year, the length. */
 export function Facts({of, left, close}: {of: Fact[]; /** beside something, not in the middle */ left?: boolean; /** under a line it belongs to */ close?: boolean}) {
   // where each one stands: the first of a second line has no dot before it (its place stays, or the lines would change)
@@ -251,6 +256,10 @@ export function Facts({of, left, close}: {of: Fact[]; /** beside something, not 
             <Text style={[type.buttonSmall, s.onPicture]}>{f}</Text>
           ) : 'ends' in f ? (
             <Ends seconds={f.ends} style={[type.buttonSmall, s.onPicture]} />
+          ) : 'here' in f ? (
+            <HereMark words={f.here} />
+          ) : 'tags' in f ? (
+            <Tags of={f.tags} />
           ) : (
             <>
               <Icon name="star" size={15} color={colors.star} />

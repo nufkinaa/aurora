@@ -257,6 +257,11 @@ export type HeroItem = {
   why?: string;
   rating?: number | null;
   genres?: string[];
+  // Of one that is on the server: how large its picture is, and its picture and sound as they were measured
+  // ("Dolby Vision", "Dolby Atmos 5.1": src/media/formats.js; an older server sends no formats).
+  width?: number;
+  height?: number;
+  formats?: string[] | null;
   source?: 'stream' | 'downloaded';
   imdbId?: string;
   // Discover/catalog/search items only: the LIBRARY id of the copy on disk, set
@@ -432,7 +437,7 @@ type AudioTrack = {
 type VideoInfo = { codec?: string; bitDepth?: number; hdr?: string | null; fps?: number | null; profile?: string };
 
 /** One file of a title: what tells it from another. */
-export type Copy = Partial<Pick<Item, 'width' | 'height' | 'video' | 'audio' | 'duration' | 'sizeBytes'>> & {id: string; fileName?: string | null};
+export type Copy = Partial<Pick<Item, 'width' | 'height' | 'formats' | 'video' | 'audio' | 'duration' | 'sizeBytes' | 'subtitles'>> & {id: string; fileName?: string | null};
 
 export type Item = HeroItem & {
   /** from what age it is (null: nobody says; older servers send nothing) */
@@ -445,8 +450,6 @@ export type Item = HeroItem & {
   transcodeBase?: string;
   // What the scanner recorded about the FILE. The detail page shows all three —
   // they are what tell you which copy you actually have (ui.js resBadge/fmtBytes).
-  width?: number;
-  height?: number;
   sizeBytes?: number;
   certificate?: string;
   audio?: AudioInfo;

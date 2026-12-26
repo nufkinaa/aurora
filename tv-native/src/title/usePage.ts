@@ -25,7 +25,8 @@ import {track} from '../usage';
 import {useAwake} from '../useAwake';
 import {useSeen} from '../useSeen';
 import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, fileOf, findEp, firstWord, isWatched, likedOf, Place, placeIn, playWord, progressOf, SeasonOf} from './data';
-import {jobOf, waited, wishOf} from './get';
+import {mostOf, standing} from './formats';
+import {isGood, jobOf, waited, wishOf} from './get';
 import {FAILED, look, useTitle} from './useTitle';
 
 export const EARLY_WORDS = 'What there is now was filmed in a cinema: the picture and sound are poor. A good copy usually follows within weeks.';
@@ -378,11 +379,16 @@ export function usePage(
 
   // ---- what is asked for once the page is there ---------------------------------------------------------------------
   const [line, setLine] = useState<string | null>(null); // when it comes out, for a film that is not here
+  const [most, setMost] = useState<ReturnType<typeof mostOf>>(null); // and what it can be had in
   const missing = seen && ready && !t.isShow && !t.lib && canGet;
   useEffect(() => {
     if (!missing) return;
     let on = true;
-    look(now.current.t, null).then(({release}) => on && setLine(release && release.state !== 'good' ? release.line : null));
+    look(now.current.t, null).then(({streams, release}) => {
+      if (!on) return;
+      setLine(release && release.state !== 'good' ? release.line : null);
+      setMost(mostOf(streams.filter(s => isGood(s) && !s.hardsub)));
+    });
     return () => {
       on = false;
     };
@@ -431,6 +437,8 @@ export function usePage(
     listed,
     list,
     line: missing ? line : null, // (it has come in since)
+    /** Is it on the server, and what is it. */
+    stands: ready && !know.cut ? standing(t, place.ep, missing ? most : null) : null,
     /** Something is on its way, and the page waits for it. */
     waiting: waiting
       ? {ep: findEp(t, wait!.at), words: job ? whenWords(job, know.admin) : 'Almost ready', share: Math.max(0.02, job ? shareOf(job) || 0 : 0.98), stop: job && job.mine !== false ? stop : null}

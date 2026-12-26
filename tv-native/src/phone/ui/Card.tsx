@@ -9,6 +9,7 @@ import Track from './Track';
 import {HeroItem} from '../../api';
 import Ends from '../../components/Ends';
 import {goingWords} from '../../leadWords';
+import {HERE, isHere} from '../../title/formats';
 import {lengthWords} from '../../when';
 import {phoneNative} from '../native';
 import {useRests} from '../offline/reach';
@@ -90,6 +91,7 @@ function Card({item, width, wide, going, words, more, picked, onPress, onMenu}: 
   const fact = g ? [[g.number, g.called].filter(Boolean).join(' · '), g.much].filter(Boolean).join(', ') : words !== undefined ? words : w.fact;
   const choosing = picked !== undefined;
   const rests = useRests(item);
+  const here = !land && !going && !choosing && isHere(item); // (what somebody is in the middle of is here anyway)
   const menu = onMenu && !choosing ? () => onMenu(item) : undefined;
   return (
     <Tap
@@ -98,7 +100,7 @@ function Card({item, width, wide, going, words, more, picked, onPress, onMenu}: 
       hitSlop={0}
       accessibilityRole={choosing ? 'checkbox' : 'button'}
       accessibilityState={choosing ? {checked: picked} : undefined}
-      accessibilityLabel={[w.name, fact, w.mark].filter(Boolean).join(', ')}
+      accessibilityLabel={[w.name, fact, w.mark, here && HERE.toLowerCase()].filter(Boolean).join(', ')}
       accessibilityActions={menu ? MENU : undefined}
       onAccessibilityAction={menu}
       onPress={() => onPress(item)}
@@ -116,6 +118,11 @@ function Card({item, width, wide, going, words, more, picked, onPress, onMenu}: 
       <View style={[s.pic, {height: Math.round(land ? (width * 9) / 16 : width * 1.5)}, picked && s.small]}>
         <Pic from={land ? wideArt(item) : posterArt(item)} width={width} name={w.name} radius={radius.picture} rim={false} />
         <View style={[s.rim, lit && s.foot]} pointerEvents="none" />
+        {here ? (
+          <View style={s.here} pointerEvents="none">
+            <Icon name="play" size={14} color="#062417" />
+          </View>
+        ) : null}
         {w.mark ? <Mark text={land ? w.mark : w.mark.replace(MANY, '')} /> : null}
         {lit ? <Track share={w.share!} style={s.track} point={!!g} /> : null}
         {picked ? <View style={s.shade} pointerEvents="none" /> : null}
@@ -175,6 +182,8 @@ const s = StyleSheet.create({
   foot: {experimental_backgroundImage: ramp.cardFoot},
   track: {position: 'absolute', left: 12, right: 12, bottom: 11},
   mark: {position: 'absolute', left: 8, bottom: 8, maxWidth: '88%', height: 26, paddingHorizontal: 8, borderRadius: radius.mark, justifyContent: 'center', backgroundColor: 'rgba(9,8,18,0.82)'},
+  // it is on the server: Play starts it at once
+  here: {position: 'absolute', left: 8, top: 8, width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.good},
   small: {transform: [{scale: 0.94}]},
   shade: {...StyleSheet.absoluteFill, borderRadius: radius.picture, backgroundColor: 'rgba(7,7,13,0.5)'},
   pick: {position: 'absolute', top: 8, right: 8, width: 27, height: 27, borderRadius: 14, borderWidth: 2, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(9,8,18,0.5)'},

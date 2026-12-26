@@ -17,6 +17,8 @@ import type {Lead} from '../lead';
 import {goingWords, imdbOf, pickWords} from '../leadWords';
 import {listable} from '../myList';
 import theme, {EASE, onPicture, tight, useTvMetrics} from '../theme';
+import {Stands} from '../title/CopyWords';
+import {cardStands} from '../title/formats';
 import type {UndoOf} from '../toast';
 import {track} from '../usage';
 import {useListed} from '../useListed';
@@ -232,10 +234,13 @@ export const HeroWords = React.memo(function HeroWordsBlock({
             {w.why}
           </Text>
         ) : null}
-        <Text style={[styles.facts, !w.why && styles.apart]} numberOfLines={1}>
-          {w.score ? <Text style={styles.star}>{'\u2605 '}</Text> : null}
-          {[w.score, ...w.facts].filter(Boolean).join(' \u00b7 ')}
-        </Text>
+        <View style={[styles.factsRow, !w.why && styles.apart]}>
+          <Text style={styles.facts} numberOfLines={1}>
+            {w.score ? <Text style={styles.star}>{'\u2605 '}</Text> : null}
+            {[w.score, ...w.facts].filter(Boolean).join(' \u00b7 ')}
+          </Text>
+          <Stands {...cardStands(item)} />
+        </View>
         {w.story ? (
           <Text style={styles.story} numberOfLines={2}>
             {w.story}
@@ -299,7 +304,8 @@ export const styles = StyleSheet.create({
   small: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 16, maxWidth: 520},
   big: {...onPicture, color: colors.text, fontSize: fontSize.title, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7},
   why: {...onPicture, color: colors.text, fontSize: 18, lineHeight: 24, fontWeight: '700', letterSpacing: -0.2, marginTop: 14, maxWidth: 520},
-  facts: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 3, maxWidth: 520},
+  factsRow: {flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 3},
+  facts: {...onPicture, flexShrink: 1, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', maxWidth: 520},
   apart: {marginTop: 14},
   star: {color: colors.star},
   // (as on a title's page: a pale picture leaves less of a dimmer line; it ends where the shade does)

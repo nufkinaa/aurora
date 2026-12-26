@@ -26,6 +26,8 @@ import {playFrom} from '../playFrom';
 import {warmItem} from '../prefetch';
 import {whenSettled} from '../settle';
 import theme, {EASE, onPicture, useTvMetrics} from '../theme';
+import {Stands} from '../title/CopyWords';
+import {cardStands} from '../title/formats';
 import {track} from '../usage';
 import {useChoice, warmChoice} from '../useChoice';
 import {useRouteShown} from '../useRouteShown';
@@ -108,6 +110,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
                 </Text>
               ))}
               {f.long && f.here ? <Ends seconds={f.long} style={styles.fact} /> : null}
+              <Stands {...cardStands(it)} />
             </View>
             {now.why ? (
               <Text style={styles.why} numberOfLines={1}>

@@ -31,6 +31,7 @@ import {warmStart} from '../playback/ahead';
 import {warmTouch} from '../prefetch';
 import {whenSettled} from '../settle';
 import theme, {useTvMetrics} from '../theme';
+import {HERE} from '../title/formats';
 import {showToast} from '../toast';
 import {useGroup} from '../useGroup';
 import {useRouteShown} from '../useRouteShown';
@@ -350,7 +351,7 @@ function Result({g, s, main, quiet, onMore, letAurora}: {g: Group; s: GroupSessi
         <Name name={c.title} imdb={c.imdbId || null} />
         <Text style={styles.says}>{pickSays(pick)}</Text>
         <Text style={styles.facts} numberOfLines={1}>
-          {[cardFacts(c), c.lib && 'Ready to play'].filter(Boolean).join(', ')}
+          {[cardFacts(c), c.lib && HERE].filter(Boolean).join(', ')}
           {note ? `. ${note}` : ''}
         </Text>
         <TVFocusGuideView autoFocus style={styles.actions}>

@@ -70,7 +70,7 @@ test('the large picture is a suggestion, never what is begun; that is the first 
   const mine = film('begun', {progress: half});
   mockData = page([mine, film('s1', {why: 'You keep coming back to first contact', year: 2016, rating: 7.9})], mine, film('other', {progress: half}));
   const tree = await open();
-  expect(hero(tree)).toMatchObject({item: {id: 's1'}, why: 'You keep coming back to first contact', facts: [{score: '7.9'}, '2016']});
+  expect(hero(tree)).toMatchObject({item: {id: 's1'}, why: 'You keep coming back to first contact', facts: [{score: '7.9'}, '2016', {here: 'On the server'}]});
   expect([shelf(tree).going, shelf(tree).items.map((i: {id: string}) => i.id)]).toEqual([true, ['begun', 'other']]);
 });
 

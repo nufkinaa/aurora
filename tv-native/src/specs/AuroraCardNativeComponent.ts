@@ -37,6 +37,7 @@ interface NativeProps extends ViewProps {
   sub?: string;
   // An episode: a word over its name, in the watched line's light ("You're here"); a play mark before
   // its last line: its file is on the server; and its picture darker: it is not, while others are.
+  // On a poster `here` is a green mark in its corner.
   mine?: string;
   here?: CT.WithDefault<boolean, false>;
   away?: CT.WithDefault<boolean, false>;

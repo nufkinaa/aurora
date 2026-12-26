@@ -4,12 +4,15 @@
 import React, {useCallback, useState} from 'react';
 import {FlatList, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import type {HeroItem, ProfileState, XrayPerson} from '../../api';
+import {Stands} from '../../title/CopyWords';
 import {asCard, Ep, EpCard, epCode, foldAt, foldWords, Place, SeasonOf, Title} from '../../title/data';
+import type {standing} from '../../title/formats';
 import {endsWords, lengthWords} from '../../when';
-import {radius, space, type} from '../theme';
+import {colors, radius, space, type} from '../theme';
 import Bone from '../ui/Bone';
 import Btn from '../ui/Btn';
 import Hero, {Fact, useSideways} from '../ui/Hero';
+import Icon from '../ui/Icon';
 import Shelf from '../ui/Shelf';
 import Tap from '../ui/Tap';
 import Top, {useTop} from '../ui/Top';
@@ -32,6 +35,9 @@ export type BodyProps = {
   /** the one button */
   act: {word: string; nothing: boolean; plays: boolean; busy?: boolean; press: () => void};
   waiting?: {ep: Ep | null; words: string; share: number; stop: (() => void) | null} | null;
+  /** is it on the server, and what is it (`onCopy`: a press opens its versions) */
+  stands?: ReturnType<typeof standing>;
+  onCopy?: () => void;
   /** over the button: when it comes out, for one that is not here */
   line?: string | null;
   tools: React.ReactNode;
@@ -106,6 +112,7 @@ export default function Body(p: BodyProps) {
               power={place.done && !waiting ? 0.45 : 1}
               waiting={!!waiting}
               facts={waiting?.ep ? undefined : facts.filter(Boolean).slice(0, room)}
+              copy={waiting || !p.stands || (beside && t.isShow) ? null : <CopyLine stands={p.stands} left={beside} onPress={p.onCopy} />}
               small={small}
               big={waiting?.words}
               after={waiting ? null : p.tools}>
@@ -152,6 +159,18 @@ export default function Body(p: BodyProps) {
     </>
   );
 }
+/** Under the facts: on the server or not yet, and its picture and sound. */
+function CopyLine({stands, left, onPress}: {stands: NonNullable<BodyProps['stands']>; left: boolean; onPress?: () => void}) {
+  const style = [s.copy, left && s.copyLeft];
+  if (!onPress) return <Stands {...stands} style={style} />;
+  return (
+    <Tap flat uiId="detail.sources" hitSlop={0} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${[stands.words, ...stands.tags.map(x => x.words)].join(', ')}. Versions`}>
+      <Stands {...stands} style={style}>
+        <Icon name="chevronRight" size={17} color={colors.textDim} />
+      </Stands>
+    </Tap>
+  );
+}
 const keyOf = (c: EpCard) => `${c.ep.season}x${c.ep.episode}`;
 
 const HEBREW = /^[^a-z\u0590-\u07ff]*[\u0590-\u07ff]/i;
@@ -183,6 +202,9 @@ function Story({text, waits}: {text: string; waits: boolean}) {
 
 const s = StyleSheet.create({
   under: {height: 14},
+  // (as high as a finger needs, and close to the facts it goes on from)
+  copy: {minHeight: 44, justifyContent: 'center', marginBottom: -10},
+  copyLeft: {justifyContent: 'flex-start'},
   why: {marginHorizontal: space.page, marginBottom: 16},
   storyRoom: {marginHorizontal: space.page - 6, paddingHorizontal: 6, marginBottom: 22, borderRadius: radius.mark},
   story: {color: '#d5d3e4'},

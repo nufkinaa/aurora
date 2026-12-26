@@ -10,6 +10,8 @@ import {listable} from '../myList';
 import {openPeek} from '../overlay';
 import {warmPlay} from '../playFrom';
 import theme from '../theme';
+import {Stands} from '../title/CopyWords';
+import {cardStands} from '../title/formats';
 import {useListed} from '../useListed';
 
 const {colors, fontSize, radius, spacing} = theme;
@@ -58,7 +60,7 @@ export default function Lead({
     onFocusChange?.(on);
     if (on) warmPlay(profileId, item, episode && {id: episode.play?.id});
   };
-  const facts = [item.type === 'show' ? 'Show' : 'Movie', item.year, ...(item.genres || []).slice(0, 2)].filter(Boolean).join(', ');
+  const facts = [item.type === 'show' ? 'Show' : 'Movie', item.year].filter(Boolean).join(', ');
   return (
     <View collapsable={false} style={[styles.lead, dim && styles.dim]}>
       <View style={styles.pic}>{art ? <Image key={bad} source={art as ImgSource} style={styles.art} resizeMode="cover" fadeDuration={0} onError={() => setBad(n => Math.min(n + 1, pictures.length))} /> : null}</View>
@@ -78,9 +80,10 @@ export default function Lead({
                 <Text style={styles.score}>{item.rating}</Text>
               </>
             ) : null}
-            <Text style={styles.facts} numberOfLines={1}>
+            <Text style={[styles.facts, styles.kind]} numberOfLines={1}>
               {facts}
             </Text>
+            <Stands {...cardStands(item)} />
           </View>
         )}
         {!episode && (own || story) ? (
@@ -108,6 +111,7 @@ const styles = StyleSheet.create({
   line: {flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4},
   score: {color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '700', marginRight: 7},
   facts: {flexShrink: 1, color: colors.textDim, fontSize: 16, lineHeight: 22, fontWeight: '600'},
+  kind: {marginRight: 11},
   story: {color: colors.textDim, fontSize: 15, lineHeight: 21, marginTop: 4},
   acts: {flexDirection: 'row', gap: 10, marginTop: 12},
 });

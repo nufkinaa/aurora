@@ -6,20 +6,29 @@ import {FlatList, StyleSheet, Text, View} from 'react-native';
 import type {Copy, Stream} from '../../api';
 import {closeOverlay, openActions, openPanel} from '../../overlay';
 import {isEarly} from '../../releaseWords';
-import {copiesOf, copyWords, Ep, epCode, fileOf, progressOf, tierOf} from '../../title/data';
-import {choiceWords, fileWords, jobOf, plainChoices, sizeWords, warnWords} from '../../title/get';
+import CopyWords from '../../title/CopyWords';
+import {copiesOf, Ep, epCode, fileOf, progressOf} from '../../title/data';
+import {copySays, fileRows, FileRow, HERE, sharpWords} from '../../title/formats';
+import {jobOf, plainChoices, warnWords} from '../../title/get';
 import {EARLY_WORDS, TitlePage} from '../../title/usePage';
 import {Found, useFound} from '../../title/useTitle';
 import {phoneNative} from '../native';
 import Bone from '../ui/Bone';
 import Btn, {IconBtn} from '../ui/Btn';
-import Icon from '../ui/Icon';
+import Icon, {IconName} from '../ui/Icon';
 import Sheet, {useCloseSheet, useSheetEnd} from '../ui/Sheet';
 import Tap from '../ui/Tap';
 import Words from '../ui/Words';
 import {colors, size, type} from '../theme';
 
-const SHARPNESS = ['2160p', '1080p', '720p', 'SD'];
+/** What a group of versions is, with its icon. */
+const Head = ({icon, count, children}: {icon: IconName; count?: number; children: string}) => (
+  <View style={s.head} accessible accessibilityRole="header" accessibilityLabel={children}>
+    <Icon name={icon} size={18} color={colors.textDim} />
+    <Text style={[type.name, s.headWords]}>{children}</Text>
+    {count ? <Text style={[type.name, s.count]}>{count}</Text> : null}
+  </View>
+);
 const listed = (words: (string | null | undefined | false)[]) => words.filter(Boolean).join(', ');
 
 /** `all`: at every file at once, for when nothing fits by itself. */
@@ -50,11 +59,14 @@ function Versions({page, ep, all}: {page: TitlePage; ep: Ep | null; all: boolean
   return (
     <Sheet title="Versions" sub={name} onClose={closeOverlay} footer={here.length > 1 && used ? <PlayThis word={resumes ? 'Resume' : 'Play'} onPlay={() => page.playFile(used, ep)} /> : null}>
       {here.length ? (
-        <View accessibilityRole="radiogroup">
-          {here.map((c, i) => (
-            <Version key={c.id} radio on={c.id === used} label={tierOf(c)} sub={listed([copyWords(c), sizeWords(c.sizeBytes)])} last={i === here.length - 1} uiId="detail.source.pick" onPress={() => pick(c)} />
-          ))}
-        </View>
+        <>
+          <Head icon="play">{HERE}</Head>
+          <View accessibilityRole="radiogroup">
+            {here.map((c, i) => (
+              <Version key={c.id} copy={c} radio on={c.id === used} label={c.id === used ? 'Play uses this one' : 'Use this one'} file={c.fileName} last={i === here.length - 1} uiId="detail.source.pick" onPress={() => pick(c)} />
+            ))}
+          </View>
+        </>
       ) : null}
       {sources ? <Others page={page} ep={ep} here={here} found={found} onAll={() => setFiles(true)} /> : null}
     </Sheet>
@@ -66,14 +78,13 @@ function PlayThis({word, onPlay}: {word: string; onPlay: () => void}) {
   return <Btn primary icon="play" label={word} uiId="detail.source.play" onPress={() => close(onPlay)} />;
 }
 
-function Version({label, sub, radio, on, last, uiId, onPress}: {label: string; sub: string; radio?: boolean; on?: boolean; last?: boolean; uiId: string; onPress: () => void}) {
+type VersionProps = {copy: React.ComponentProps<typeof CopyWords>['copy']; label: string; best?: boolean; file?: string | null; radio?: boolean; on?: boolean; last?: boolean; uiId: string; onPress: () => void};
+function Version({copy, label, best, file, radio, on, last, uiId, onPress}: VersionProps) {
   return (
-    <Tap flat uiId={uiId} hitSlop={0} onPress={onPress} accessibilityRole={radio ? 'radio' : 'button'} accessibilityState={radio ? {checked: !!on} : undefined} accessibilityLabel={listed([label, sub])} style={[s.line, last && s.last]}>
-      <View style={s.words}>
-        <Text style={[type.name, radio && !on && s.other]}>{label}</Text>
-        {sub ? <Text style={type.small}>{sub}</Text> : null}
-      </View>
-      <View style={s.end}>{radio ? on ? <Icon name="check" size={23} color={colors.good} /> : null : <Icon name="plus" size={23} color={colors.textFaint} />}</View>
+    <Tap flat uiId={uiId} hitSlop={0} onPress={onPress} accessibilityRole={radio ? 'radio' : 'button'} accessibilityState={radio ? {checked: !!on} : undefined} accessibilityLabel={copySays(copy, label)} style={[s.copy, last && s.last]}>
+      <CopyWords copy={copy} name={label} best={best} file={file}>
+        <View style={s.end}>{radio ? on ? <Icon name="check" size={23} color={colors.good} /> : null : <Icon name="download" size={21} color={colors.textDim} />}</View>
+      </CopyWords>
     </Tap>
   );
 }
@@ -97,9 +108,7 @@ function Others({page, ep, here, found, onAll}: {page: TitlePage; ep: Ep | null;
   const choices = useMemo(() => (found ? plainChoices(found.streams, here) : []), [found]);
   return (
     <>
-      <Text style={[type.name, s.head]} accessibilityRole="header">
-        {here.length ? 'Get another' : 'Get one'}
-      </Text>
+      <Head icon="download">{here.length ? 'Get another' : 'Get one'}</Head>
       {found ? null : [0, 1, 2].map(i => (
         <View key={i} style={s.line}>
           <View style={s.bones}>
@@ -110,12 +119,12 @@ function Others({page, ep, here, found, onAll}: {page: TitlePage; ep: Ep | null;
       ))}
       {found && jobOf(page.t, page.jobs, ep) ? <Text style={[type.body, s.say]}>One is on its way already.</Text> : null}
       {choices.map(({s: x, label}, i) => (
-        <Version key={label} label={label} sub={listed([choiceWords(x), sizeWords(x.sizeBytes)])} last={i === choices.length - 1 && !found?.streams.length} uiId="detail.source.download" onPress={() => close(() => page.fetch(ep, x))} />
+        <Version key={label} copy={x} label={label} best={!!x.recommended} last={i === choices.length - 1 && !found?.streams.length} uiId="detail.source.download" onPress={() => close(() => page.fetch(ep, x))} />
       ))}
       {found && !choices.length ? <Text style={[type.body, s.say]}>{found.failed ? "The search didn't answer. Try again in a moment." : found.release?.line || 'Nothing else fits right now.'}</Text> : null}
       {found?.streams.length ? (
         <Tap flat uiId="detail.sources" hitSlop={0} onPress={onAll} accessibilityRole="button" accessibilityLabel={`All files, ${found.streams.length}`} style={[s.line, s.last]}>
-          <Text style={[type.name, s.words]}>All files</Text>
+          <Text style={[type.name, s.words]}>All files, with every detail</Text>
           <Text style={type.body}>{found.streams.length}</Text>
           <Icon name="chevronRight" size={20} color={colors.textFaint} />
         </Tap>
@@ -130,11 +139,8 @@ function Files({page, ep, found, onBack}: {page: TitlePage; ep: Ep | null; found
   const end = useSheetEnd();
   const [only, setOnly] = useState('');
   const streams = useMemo(() => found?.streams || [], [found]);
-  const words = useMemo(() => {
-    const some = SHARPNESS.filter(q => streams.some(x => x.quality === q));
-    return some.length > 1 ? [{key: '', label: 'All'}, ...some.map(q => ({key: q, label: q === '2160p' ? '4K' : q}))] : [];
-  }, [streams]);
-  const shown = useMemo(() => (only ? streams.filter(x => x.quality === only) : streams), [streams, only]);
+  const words = useMemo(() => sharpWords(streams).map(({q, label}) => ({key: q, label})), [streams]);
+  const rows = useMemo(() => fileRows(streams, only), [streams, only]);
   const get = useCallback((x: Stream) => close(() => sure(x, () => page.fetch(ep, x))), [close, page, ep]);
   const play = useCallback((x: Stream) => close(() => sure(x, () => page.stream(ep, x, streams))), [close, page, ep, streams]);
   return (
@@ -147,9 +153,9 @@ function Files({page, ep, found, onBack}: {page: TitlePage; ep: Ep | null; found
       {found && !streams.length ? <Text style={[type.body, s.none]}>{found.failed ? "The search didn't answer. Try again in a moment." : found.release?.line || 'There is nothing to choose from right now.'}</Text> : null}
       <FlatList
         key={only}
-        data={shown}
-        keyExtractor={(x, i) => `${x.infoHash}${x.fileIdx}${i}`}
-        renderItem={({item, index}) => <File x={item} last={index === shown.length - 1} onGet={get} onPlay={play} />}
+        data={rows}
+        keyExtractor={keyOf}
+        renderItem={({item, index}) => ('head' in item ? <Head icon="film" count={item.count}>{item.head}</Head> : <File x={item.file} last={index === rows.length - 1 || 'head' in rows[index + 1]} onGet={get} onPlay={play} />)}
         style={s.files}
         contentContainerStyle={[s.filesIn, {paddingBottom: end}]}
         nestedScrollEnabled
@@ -166,23 +172,25 @@ const File = React.memo(function File({x, last, onGet, onPlay}: {x: Stream; last
   const warn = warnWords(x);
   return (
     <View style={[s.file, last && s.last]}>
-      <Tap flat uiId="detail.source.download" hitSlop={0} onPress={() => onGet(x)} accessibilityRole="button" accessibilityLabel={listed([name, fileWords(x), sizeWords(x.sizeBytes), warn])} style={s.fileGo}>
-        <Text style={[type.buttonSmall, s.fileName]}>{name}</Text>
-        <Text style={type.small}>{listed([fileWords(x), sizeWords(x.sizeBytes)])}</Text>
-        {warn ? <Text style={[type.small, (isEarly(x) || !!x.badHere) && s.warn]}>{warn}</Text> : null}
+      <Tap flat uiId="detail.source.download" hitSlop={0} onPress={() => onGet(x)} accessibilityRole="button" accessibilityLabel={copySays(x, warn, name)} style={s.fileGo}>
+        <CopyWords copy={{...x, seeders: x.seeders || 0}} name={x.recommended ? 'The best choice' : null} best={!!x.recommended} file={name} warn={warn} bad={isEarly(x) || !!x.badHere} />
       </Tap>
       <IconBtn icon="play" small says="Play it now, without keeping it" uiId="detail.source.play" onPress={() => onPlay(x)} />
     </View>
   );
 });
 
+const keyOf = (r: FileRow, i: number) => ('head' in r ? r.head : `${r.file.infoHash}${r.file.fileIdx}${i}`);
+
 const s = StyleSheet.create({
   line: {minHeight: 64, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: colors.line},
   last: {borderBottomWidth: 0},
   words: {flex: 1, minWidth: 0},
-  other: {color: colors.textDim},
-  end: {width: 24, alignItems: 'center'},
-  head: {marginTop: 20, marginBottom: 2, color: colors.textDim},
+  copy: {flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.line},
+  end: {width: 24, alignSelf: 'center', alignItems: 'center'},
+  head: {flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 18, marginBottom: 2},
+  headWords: {color: colors.textDim},
+  count: {color: colors.textFaint},
   say: {paddingVertical: 10},
   bones: {gap: 10},
   bar: {flexDirection: 'row', alignItems: 'center', minHeight: size.tap, marginBottom: 4},
@@ -193,7 +201,5 @@ const s = StyleSheet.create({
   files: {flexGrow: 0, flexShrink: 1},
   filesIn: {paddingHorizontal: 20},
   file: {flexDirection: 'row', alignItems: 'center', gap: 4, borderBottomWidth: 1, borderBottomColor: colors.line},
-  fileGo: {flex: 1, minWidth: 0, minHeight: 64, justifyContent: 'center', paddingVertical: 11},
-  fileName: {marginBottom: 2},
-  warn: {color: colors.star},
+  fileGo: {flex: 1, minWidth: 0, minHeight: 64, flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 14},
 });

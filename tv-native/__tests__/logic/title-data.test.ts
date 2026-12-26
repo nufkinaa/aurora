@@ -2,7 +2,7 @@
 // and the words on the page.
 import type {DiscoverMeta, Episode, HeroItem, Item, ProfileState, Progress} from '../../src/api';
 import {libMatch} from '../../src/detailLogic';
-import {asCard, buildTitle, copiesOf, copyWords, epCards, epCode, factsOf, findEp, firstWord, foldAt, markOf, placeIn, playWord, seriesWords, tierOf, watchId} from '../../src/title/data';
+import {asCard, buildTitle, copiesOf, epCards, epCode, factsOf, findEp, firstWord, foldAt, markOf, placeIn, playWord, seriesWords, watchId} from '../../src/title/data';
 
 const DAY = 86400e3;
 const NOW = Date.UTC(2026, 11, 20);
@@ -78,12 +78,6 @@ describe('several copies of one thing', () => {
     expect(watchId(t, null)).toBe('f1');
     expect(copiesOf(t, null)).toHaveLength(3);
     expect(copiesOf(buildTitle(filmCard, film(), null, null), null).map(c => c.id)).toEqual(['f1']);
-  });
-  test('one is told from another in words people know', () => {
-    const c = {id: 'x', width: 3840, height: 1600, video: {hdr: 'dolby-vision'}, audio: {codec: 'eac3', atmos: true}} as never;
-    expect(tierOf(c)).toBe('4K');
-    expect(copyWords(c)).toBe('Dolby Vision, Dolby Atmos');
-    expect(copyWords({id: 'y', fileName: 'film.mkv'} as never)).toBe('film.mkv');
   });
 });
 

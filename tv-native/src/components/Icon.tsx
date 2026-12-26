@@ -1,7 +1,7 @@
 // The app's icons, 24 x 24. The filled ones are the player's and the cards'; the drawn ones (one
 // line, round ends) are the rail's and the website bar's (public/index.html).
 import React from 'react';
-import {box, fill, line, square} from '../glyph';
+import {box, circle, fill, line, square} from '../glyph';
 import AuroraGlyph from '../specs/AuroraGlyphNativeComponent';
 import theme from '../theme';
 
@@ -39,6 +39,10 @@ const ART = {
   list: line('M6.5 4h11a1 1 0 0 1 1 1v15.2L12 15.6l-6.5 4.6V5a1 1 0 0 1 1-1z'),
   sliders: line('M4 7.5h9M19 7.5h1M4 16.5h1M11 16.5h9', 'M18.4 7.5a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0zM10.4 16.5a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0z'),
   more: fill('M6.9 12a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0zM13.9 12a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0zM20.9 12a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0z'),
+  // (what a copy is: its size, its languages, what it was made from)
+  size: line('M5.4 5.5h13.2l2.4 7.7v3.3a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-3.3zM3 13.2h18M7 16.2h.01M10 16.2h.01'),
+  globe: line(circle(12, 12, 8.5), 'M3.5 12h17M12 3.5c2.4 2.3 3.6 5.2 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.2-3.6-8.5s1.2-6.2 3.6-8.5z'),
+  disc: line(circle(12, 12, 8.5), circle(12, 12, 2.3)),
   star: fill('M12 2.6l2.8 6 6.5.8-4.8 4.5 1.3 6.5L12 17.2l-5.8 3.2 1.3-6.5L2.7 9.4l6.5-.8z'),
   arrow: line('M9 5l7 7-7 7'),
   heart: line('M12 20S3.5 15 3.5 9.2A4.7 4.7 0 0 1 12 6.5a4.7 4.7 0 0 1 8.5 2.7C20.5 15 12 20 12 20z'),

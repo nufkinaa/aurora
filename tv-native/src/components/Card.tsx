@@ -12,6 +12,7 @@ import {onMessage} from '../realtime';
 import {trackError} from '../usage';
 import {blurOf, markDrawn, wasDrawn} from '../blur';
 import {goingWords} from '../leadWords';
+import {isHere} from '../title/formats';
 import {openPeek} from '../overlay';
 import theme from '../theme';
 import {firstPoster} from '../telemetry';
@@ -113,6 +114,8 @@ function Card({
   const episode = item.away ? item.episodeTitle : item.title;
   const sub = mark ? ltr(mark) : !says ? '' : going ? [going.number, going.much].filter(Boolean).join(' · ') : isEpisode || item.away ? `S${item.season} E${item.episode}${episode && episode !== item.showTitle ? ` · ${episode}` : ''}` : line;
   const words = [name, sub].filter(Boolean);
+  // (what somebody is in the middle of is here anyway)
+  const here = !frame && !landscape && isHere(item);
 
   // ---- the picture's life, as native reports it -----------------------------
   const art = React.useRef<React.ElementRef<typeof AuroraCard> | null>(null);
@@ -159,7 +162,7 @@ function Card({
       edgeLeft={edgeLeft}
       edgeRight={edgeRight}
       // (native draws the words: to TalkBack a card is what this says)
-      accessibilityLabel={words.join(', ').replace('\n', ' ')}
+      accessibilityLabel={[...words, here && 'on the server'].filter(Boolean).join(', ').replace('\n', ' ')}
       onPress={() => onPress(item)}
       onLongPress={noPeek || item.cta ? undefined : () => openPeek(item, onRemove)}
       onFocusChange={onFocus ? f => f && onFocus(item, index ?? 0) : undefined}
@@ -179,6 +182,7 @@ function Card({
         sub={sub || undefined}
         pct={pct ?? undefined}
         going={frame}
+        here={here}
         tileTitle={failed || guess || !src ? words.join('\n') : undefined}
         onImageLoaded={onImageLoaded}
         onImageFailed={onImageFailed}

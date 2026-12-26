@@ -11,6 +11,7 @@ import {HeroItem, SearchEpisode} from '../../api';
 import {listable} from '../../myList';
 import {openPeek} from '../../overlay';
 import {playWordFor} from '../../playFrom';
+import {hereFacts} from '../../title/formats';
 import {useListed} from '../../useListed';
 import {colors, radius, space, type} from '../theme';
 
@@ -63,7 +64,7 @@ export default function Lead({item, profileId, episode, small, onPlay, onOpen, i
           </View>
         ) : (
           <View style={s.facts}>
-            <Facts left of={[item.rating ? {score: item.rating} : null, item.type === 'show' ? 'Show' : 'Movie', item.year ? String(item.year) : null].filter(Boolean) as Fact[]} />
+            <Facts left of={[item.rating ? {score: item.rating} : null, item.type === 'show' ? 'Show' : 'Movie', item.year ? String(item.year) : null, ...hereFacts(item)].filter(Boolean) as Fact[]} />
           </View>
         )}
         <View style={s.acts}>

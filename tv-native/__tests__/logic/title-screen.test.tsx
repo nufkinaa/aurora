@@ -270,7 +270,7 @@ describe('a film with three copies', () => {
     await open({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1'});
     await press('detail.more');
     await press('Versions');
-    await press('All files');
+    await press('All files, with every detail');
     await press('The.Film.1080p');
     await press('Get this one');
     expect(mockToast.mock.calls.map(c => c[0])).toEqual(['That one is here already']);
@@ -437,7 +437,7 @@ describe('a film that is not here', () => {
     server.streams = [{...good, dubbed: true}];
     await open(card);
     await press('detail.play');
-    expect(words()).toContain('All files');
+    expect(words()).toContain('Dubbed');
     await back();
     expect(words()).not.toContain('Versions');
     expect(mockBacks).toHaveLength(0);

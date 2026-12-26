@@ -4,6 +4,7 @@ import React, {memo, useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import {artSrc as sized, imgSrc} from '../../api';
 import type {Ep, EpCard, SeasonOf, Title} from '../../title/data';
+import {HERE} from '../../title/formats';
 import {FADE_MS} from '../lowEnd';
 import {comingWords, frameOf} from '../offline/pageRules';
 import {markOf} from '../offline/rules';
@@ -89,7 +90,7 @@ export const Episode = memo(
           delayLongPress={420}
           accessibilityRole="button"
           accessibilityState={{disabled: waits}}
-          accessibilityLabel={[mine, title, sub, here && !waits && !alone && 'downloaded'].filter(Boolean).join(', ')}
+          accessibilityLabel={[mine, title, sub, here && !waits && !alone && HERE.toLowerCase()].filter(Boolean).join(', ')}
           accessibilityActions={more ? MENU : undefined}
           onAccessibilityAction={menu}
           style={[s.go, (waits || plain) && s.waits]}>

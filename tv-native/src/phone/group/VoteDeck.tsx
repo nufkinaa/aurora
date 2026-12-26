@@ -9,6 +9,7 @@ import {artNow} from '../../artPrefetch';
 import {addedLine, cardMeta, GroupCard, GroupSession, GroupVerdict, seenLine, unanswered} from '../../groupPick';
 import AuroraSwipe from '../../specs/AuroraSwipeNativeComponent';
 import {uiHit} from '../../telemetry';
+import {HERE} from '../../title/formats';
 import {phoneNative} from '../native';
 import Btn, {IconBtn} from '../ui/Btn';
 import Pic, {artSrc} from '../ui/Pic';
@@ -74,7 +75,7 @@ export default function VoteDeck({s, receivedAt, colours, canUndo, onVote, onUnd
         {now.title}
       </Text>
       <Text style={[type.small, s2.meta, beside && s2.side]} numberOfLines={1}>
-        {[cardMeta(now), now.lib && 'Ready to play'].filter(Boolean).join(' · ')}
+        {[cardMeta(now), now.lib && HERE].filter(Boolean).join(' · ')}
       </Text>
       <Text style={[type.small, s2.line, beside && s2.side]} numberOfLines={2}>
         {note || now.line || ''}

@@ -27,6 +27,7 @@ import theme, {EASE, onPicture, useTvMetrics} from '../theme';
 import {useAround} from '../title/around';
 import {asCard, epCode, factsOf} from '../title/data';
 import Episodes from '../title/Episodes';
+import {Stands} from '../title/CopyWords';
 import {People} from '../title/Faces';
 import {openMore} from '../title/More';
 import {usePage} from '../title/usePage';
@@ -47,7 +48,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const moreRef = useRef(null);
   useFocusFallback(playRef as never);
   const onPlay = useRef(false);
-  const {page, setSeason, from, listed, list, line, waiting, act} = usePage(route.params, navigation, live, {
+  const {page, setSeason, from, listed, list, line, stands, waiting, act} = usePage(route.params, navigation, live, {
     versions: openVersions,
     then: afterFocusLeaves,
     // (the server took its time over it, and the menu has been opened meanwhile: the focus stays there)
@@ -184,7 +185,8 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
                 ))}
                 {place.resume || (!t.isShow && t.lib && t.length && !place.done && !line) ? <Ends seconds={place.resume ? place.minutes * 60 : t.length} style={styles.fact} /> : null}
               </View>
-              {/* (its room is kept until it is known: the name does not jump) */}
+              {/* (the room of both is kept until they are known: the name does not jump) */}
+              <View style={styles.stands}>{stands ? <Stands {...stands} /> : null}</View>
               <Animated.View style={[!ready && styles.storyRoom, {opacity: come}]}>
                 {t.story ? (
                   <Text style={styles.story} numberOfLines={2}>
@@ -258,6 +260,7 @@ const styles = StyleSheet.create({
   facts: {flexDirection: 'row', alignItems: 'center', gap: 16, height: 22, marginTop: 14},
   score: {flexDirection: 'row', alignItems: 'center', gap: 5},
   fact: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600'},
+  stands: {height: 24, marginTop: 8, justifyContent: 'center'},
   storyRoom: {minHeight: 52},
   story: {...onPicture, color: colors.text, fontSize: 17, lineHeight: 23, maxWidth: 560, marginTop: 6},
 });

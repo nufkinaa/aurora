@@ -23,6 +23,7 @@ import {householdChanged} from '../../householdLive';
 import {takeOffReady} from '../../useMyDownloads';
 import {useParties} from '../../useParties';
 import {artNow} from '../../artPrefetch';
+import {hereFacts} from '../../title/formats';
 import {CONTINUE} from '../../turns';
 import {useListed} from '../../useListed';
 import {track} from '../../usage';
@@ -246,7 +247,7 @@ function First({lead, room, profileId, onPlay, onPage, onMore, onSwipe}: {lead: 
   if (!item) return null;
   const w = pickWords(item);
   return (
-    <Hero item={item} height={room.h} low={room.low} why={w.why} facts={[w.score ? {score: w.score} : null, ...w.facts]} story={room.story ? w.story : null} onSwipe={onSwipe}>
+    <Hero item={item} height={room.h} low={room.low} why={w.why} facts={[w.score ? {score: w.score} : null, ...w.facts.slice(0, 2), ...hereFacts(item)]} story={room.story ? w.story : null} onSwipe={onSwipe}>
       <Btn primary wide icon="play" label="Play" uiId="home.hero.play" onPress={() => onPlay(item)} />
       <Btn label={narrow ? undefined : 'Details'} icon={narrow ? 'info' : undefined} says="Details" uiId="home.hero.details" style={narrow ? slim : width < 384 && s.close} onPress={() => onPage(item)} />
       {listable(item) ? <Listed item={item} lead={lead} profileId={profileId} style={slim} /> : null}

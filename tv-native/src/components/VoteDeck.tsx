@@ -11,6 +11,7 @@ import {artNow} from '../artPrefetch';
 import {noteOwnFocusMove, pressMovedFocus, useFocusFallback, useTVKeys} from '../focus';
 import {addedLine, GroupCard, GroupSession, GroupVerdict, seenLine, unanswered} from '../groupPick';
 import {cardFacts, verdictForKey} from '../groupPickTv';
+import {HERE} from '../title/formats';
 import {ltr} from '../householdRecs';
 import {EASE_IN, tween, useCalm, useValue} from '../play/anim';
 import {uiHit} from '../telemetry';
@@ -192,7 +193,7 @@ export default function VoteDeck({s, receivedAt, canUndo, quiet, onVote, onUndo,
         {about?.title}
       </Text>
       <Text style={styles.facts} numberOfLines={1}>
-        {about ? [cardFacts(about), about.lib && 'Ready to play'].filter(Boolean).join(', ') : ''}
+        {about ? [cardFacts(about), about.lib && HERE].filter(Boolean).join(', ') : ''}
       </Text>
       <Text style={styles.facts} numberOfLines={1}>
         {note}

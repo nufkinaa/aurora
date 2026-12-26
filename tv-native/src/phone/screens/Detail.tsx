@@ -57,7 +57,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
         play: (ep: Ep | null, restart?: boolean) => playHere(copyHere(copiesNow.current, ep)!, restart),
       }
     : undefined;
-  const {page, setSeason, from, listed, list: setList, line, waiting, act} = usePage(route.params, navigation, live, {versions: openVersions, onWait: toTop, brief: true, own});
+  const {page, setSeason, from, listed, list: setList, line, stands, waiting, act} = usePage(route.params, navigation, live, {versions: openVersions, onWait: toTop, brief: true, own});
   const {t, state, jobs, admin, gone, cut, ready, whole, season, place, canGet, retry} = page;
   const around = useAround(t, useArrived() && ready, page.profileId, live && !cut);
   const now = useRef(page);
@@ -149,6 +149,8 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
             act,
             waiting,
             line,
+            stands,
+            onCopy: !t.isShow && ((canGet && !page.kids) || (versions?.length || 0) > 1) ? () => openVersions(page, null) : undefined,
             tools: <Tools page={page} listed={listed} onList={() => setList(!listed, true)} />,
             notes: (
               <>

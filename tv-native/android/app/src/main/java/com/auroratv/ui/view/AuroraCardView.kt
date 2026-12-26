@@ -277,7 +277,7 @@ class AuroraCardView(context: Context) : View(context) {
       if (tileWords.any) CardWords.draw(canvas, tileWords, w, h)
       return
     }
-    val shade = if (words.any) AuroraBitmaps.raw(context, R.drawable.aurora_card_shade) else null
+    val shade = if (words.foot || words.here && h <= w) AuroraBitmaps.raw(context, R.drawable.aurora_card_shade) else null
     RoundClip.draw(this, canvas, rect, radius) {
       if (blurShown) blurHolder?.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }
       if (loaded) pictureHolder.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }

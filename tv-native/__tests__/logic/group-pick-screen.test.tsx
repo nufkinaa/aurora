@@ -365,7 +365,7 @@ test('the TV answers too: OK or RIGHT is yes, LEFT no, DOWN maybe; Undo brings t
   expect(mockGroup.role).toHaveBeenCalledWith('AB7K', 'voter');
   expect(one('group.votehere').props.label).toBe('Only show the pick here');
   await push(swiping({...voting, rev: 50, notice: 'Running out of titles none of you has seen'}));
-  expect(words()).toEqual(expect.arrayContaining(['Movie, 2021, 1h 48m, Ready to play', '1 of 2', 'Yes', 'No', 'Maybe']));
+  expect(words()).toEqual(expect.arrayContaining(['Movie, 2021, 1h 48m, On the server', '1 of 2', 'Yes', 'No', 'Maybe']));
   expect(mockToast).toHaveBeenCalledWith('Running out of titles none of you has seen');
   const card = () => part('Focusable')[0];
   expect(card().props.hasTVPreferredFocus).toBe(true);

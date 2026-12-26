@@ -9,6 +9,12 @@ type Thing = {title: string; what: string; to?: NewsPlace; /** said on one of th
 
 const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'play'})[] = [
   {
+    icon: 'play',
+    title: 'On the server, or not yet',
+    what: "A green play mark on a poster says that it starts right away. A title's page says it in words, with 4K, Dolby Vision, HDR, Atmos and DTS beside them.",
+    to: 'movies',
+  },
+  {
     icon: 'sparkle',
     title: "Can't agree? Choose together",
     what: 'It stands right by Help me choose now. Everyone says yes or no on their own phone, and Aurora shows what you all like.',
@@ -16,24 +22,19 @@ const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'play'})[] = [
   },
   {
     on: 'phone',
-    icon: 'play',
+    icon: 'home',
     title: 'Downloads have their real page',
     what: "A poster on Downloads opens the movie's or the show's own page, with its picture, its story and all its episodes. It works without a connection too.",
   },
   {
-    icon: 'home',
-    title: 'A character for every mood',
-    what: 'Happy, Chill, Cozy, Cheeky, Angry, Dreamy, Neon or Movie night: pick a mood, then your face. Fifty are new, from a boxing kangaroo to a cow that meditates.',
-    to: 'YourFace',
-  },
-  {
     on: 'tv',
-    icon: 'play',
+    icon: 'home',
     title: 'Your episode, at a glance',
     what: "On a show's page the one you stopped in says You're here, or Up next when you finished the one before it. A small play mark before the length says that an episode is downloaded.",
   },
 ];
 const EARLIER: Thing[] = [
+  {title: 'A character for every mood', what: 'Happy, Chill, Cozy, Cheeky, Angry, Dreamy, Neon or Movie night: pick a mood, then your face. Fifty are new, from a boxing kangaroo to a cow that meditates.', to: 'YourFace'},
   {on: 'phone', title: 'Your episode, at a glance', what: "On a show's page the one you stopped in says You're here, or Up next when you finished the one before it. A small play mark before the length says that an episode is downloaded."},
   {title: 'Your movie goes on where it was', what: 'After a power cut it goes back about five seconds, not half a minute. And when the server was away for a moment, the movie goes on by itself as soon as it is back.'},
   {title: 'Subtitles are there sooner', what: 'The ones inside a movie no longer wait for the whole file, and the Hebrew ones Aurora makes are ready much earlier. Your language in Settings holds for every movie.', to: 'settings'},

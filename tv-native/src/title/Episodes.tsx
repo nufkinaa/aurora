@@ -14,6 +14,7 @@ import {shareOf, whenWords} from '../downloadsPage';
 import AuroraCard from '../specs/AuroraCardNativeComponent';
 import theme from '../theme';
 import {Ep, epCards, EpCard, foldAt, SeasonOf, Title} from './data';
+import {HERE} from './formats';
 import {jobOf} from './get';
 import {openEpisode} from './More';
 import type {TitlePage} from './usePage';
@@ -60,7 +61,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
       ref={ref}
       hasTVPreferredFocus={focus}
       edgeLeft={!index}
-      accessibilityLabel={[mine, title, sub, here && 'downloaded'].filter(Boolean).join(', ')}
+      accessibilityLabel={[mine, title, sub, here && HERE.toLowerCase()].filter(Boolean).join(', ')}
       onPress={() => onPlay(ep)}
       onLongPress={waits ? undefined : () => onMore(ep)}
       onFocusChange={f => f && onFocus(index)}

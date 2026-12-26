@@ -15,7 +15,7 @@ export const waited: {id: string | null} = {id: null};
 
 // ---- which one ----------------------------------------------------------------------------------------------
 /** Never by itself: a cinema recording, a dub, or one somebody here said was bad. */
-const isGood = (s: Stream) => !isEarly(s) && !s.dubbed && !s.badHere;
+export const isGood = (s: Stream) => !isEarly(s) && !s.dubbed && !s.badHere;
 export const alive = (list: Stream[]) => (list.some(s => s.seeders > 0) ? list.filter(s => s.seeders > 0) : list);
 export const bestOf = (list: Stream[]): Stream | null =>
   list.find(s => s.recommended && isGood(s)) || list.find(s => isGood(s) && !s.hardsub) || list.find(isGood) || null;
@@ -37,32 +37,18 @@ export function plainChoices(streams: Stream[], have: Copy[]): Choice[] {
     if (!s || out.some(o => o.s === s) || have.some(c => c.sizeBytes && Math.abs(c.sizeBytes - s.sizeBytes) < s.sizeBytes * 0.01)) return;
     out.push({s, label});
   };
-  add(of('2160p')[0], '4K');
+  add(of('2160p')[0], 'The sharpest picture');
   const top = by(hd, 1);
-  if (top && top.sizeBytes > usual.sizeBytes * 1.6) add(top, '1080p, the finest');
-  add(usual, '1080p');
+  if (top && top.sizeBytes > usual.sizeBytes * 1.6) add(top, 'The best of 1080p');
+  add(usual, 'The best choice');
   const low = by(hd, -1);
-  if (low && low.sizeBytes < usual.sizeBytes * SMALL) add(low, '1080p, a small file');
-  add(of('720p')[0], '720p');
+  if (low && low.sizeBytes < usual.sizeBytes * SMALL) add(low, 'A small file');
+  add(of('720p')[0], 'For a slow connection');
   return out.slice(0, 5);
 }
 
-// ---- what a file is, in words -------------------------------------------------------------------------------
-const LANG: Record<string, string> = {EN: 'English', HE: 'Hebrew', HI: 'Hindi', FR: 'French', DE: 'German', ES: 'Spanish', IT: 'Italian', RU: 'Russian', JA: 'Japanese', KO: 'Korean', PT: 'Portuguese', PL: 'Polish', TR: 'Turkish', ZH: 'Chinese'};
-const languages = (s: Stream) => {
-  const l = (s.languages || []).map(c => LANG[c] || c);
-  return l.length > 3 ? `${l.length} languages` : l.join(' and ');
-};
+// ---- what a file is, in words: formats.ts -------------------------------------------------------------------
 const list = (words: (string | null | undefined | false)[]) => words.filter(Boolean).join(', ');
-export const sizeWords = (bytes?: number) => {
-  if (!bytes) return null;
-  const gb = bytes / 1024 ** 3;
-  return gb >= 0.95 ? `${gb.toFixed(1)}\u00a0GB` : `${Math.round(bytes / 1024 ** 2)}\u00a0MB`;
-};
-/** Under one of the plain choices. */
-export const choiceWords = (s: Stream) => list([...(s.formats || []).slice(0, 2), languages(s)]);
-/** Under a file of the whole list (what tells two apart first: a line ends where the panel does). */
-export const fileWords = (s: Stream) => list([s.quality === '2160p' ? '4K' : s.quality, `${s.seeders || 0} sharing`, ...(s.formats || []).slice(0, 2), languages(s)]);
 export const warnWords = (s: Stream) => list([sourceBadge(s), s.dubbed && 'Dubbed', s.badHere && `Reported here: ${s.badHere.label}`]);
 
 /** What the server is asked for. */
