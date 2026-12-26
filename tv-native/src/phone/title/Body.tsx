@@ -203,7 +203,7 @@ function Story({text, waits}: {text: string; waits: boolean}) {
 const s = StyleSheet.create({
   under: {height: 14},
   // (as high as a finger needs, and close to the facts it goes on from)
-  copy: {minHeight: 44, justifyContent: 'center', marginBottom: -10},
+  copy: {minHeight: 44, justifyContent: 'center', alignContent: 'center', paddingTop: 8, paddingBottom: 10, marginTop: -2, marginBottom: -4},
   copyLeft: {justifyContent: 'flex-start'},
   why: {marginHorizontal: space.page, marginBottom: 16},
   storyRoom: {marginHorizontal: space.page - 6, paddingHorizontal: 6, marginBottom: 22, borderRadius: radius.mark},

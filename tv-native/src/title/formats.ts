@@ -101,13 +101,14 @@ export const SHARPNESS = ['2160p', '1080p', '720p', 'SD'] as const;
 export const groupOf = (s: Stream) => (['2160p', '1080p', '720p'].includes(s.quality) ? s.quality : 'SD');
 export const groupName = (q: string) => (q === '2160p' ? '4K' : q === 'SD' ? 'Less than 720p' : q);
 export type FileRow = {head: string; count: number} | {file: Stream};
-/** The rows of the list: a heading before each sharpness when there are several, and none over the only one. */
+/** The rows of the list: a heading before each sharpness when there are several, and none over the only one. The
+ *  best choice first, then the ones most people share. */
 export const fileRows = (streams: Stream[], only: string | null): FileRow[] => {
   const some = SHARPNESS.filter(q => streams.some(s => groupOf(s) === q));
   return some
     .filter(q => !only || q === only)
     .flatMap(q => {
-      const files = streams.filter(s => groupOf(s) === q);
+      const files = streams.filter(s => groupOf(s) === q).sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended) || (b.seeders || 0) - (a.seeders || 0));
       return [...(only || some.length < 2 ? [] : [{head: groupName(q), count: files.length}]), ...files.map(file => ({file}))];
     });
 };

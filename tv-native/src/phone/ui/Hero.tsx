@@ -239,7 +239,7 @@ export function Say({item, name, facts, copy, small, why, low, big, story}: Pick
 const said = (f: Fact) => (typeof f === 'string' ? f : 'ends' in f ? endsWords(f.ends) : 'here' in f ? f.here : 'tags' in f ? f.tags.map(t => t.words).join(', ') : `Score ${f.score}`);
 /** What there is to know at a glance, a dot between each: the score with its star, the year, the length. */
 export function Facts({of, left, close}: {of: Fact[]; /** beside something, not in the middle */ left?: boolean; /** under a line it belongs to */ close?: boolean}) {
-  // where each one stands: the first of a second line has no dot before it (its place stays, or the lines would change)
+  // where each one stands: the first of a second line has no dot before it
   const [rows, setRows] = useState<number[]>([]);
   return (
     <View style={[s.facts, left && s.factsLeft, close && s.factsClose]} accessible accessibilityLabel={of.map(said).join(', ')}>
@@ -259,7 +259,7 @@ export function Facts({of, left, close}: {of: Fact[]; /** beside something, not 
           ) : 'here' in f ? (
             <HereMark words={f.here} />
           ) : 'tags' in f ? (
-            <Tags of={f.tags} />
+            <Tags of={f.tags} over />
           ) : (
             <>
               <Icon name="star" size={15} color={colors.star} />
@@ -353,13 +353,14 @@ const s = StyleSheet.create({
     textShadowOffset: {width: 0, height: 4},
   },
   long: {...tight(32, 34), letterSpacing: -1.2, maxWidth: 340},
-  facts: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 12, rowGap: 4, marginTop: 14},
+  facts: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 27, rowGap: 4, marginTop: 14},
   factsLeft: {justifyContent: 'flex-start'},
   factsClose: {marginTop: 2},
   why: {color: colors.onPicture, textAlign: 'center', marginTop: 14},
   whyLow: {marginTop: 8},
   fact: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  dot: {width: 3, height: 3, borderRadius: 2, marginRight: 7, backgroundColor: colors.onPicture, opacity: 0.5},
+  // (in the space between two of them: a line of any length stands in the middle)
+  dot: {position: 'absolute', left: -15, width: 3, height: 3, borderRadius: 2, backgroundColor: colors.onPicture, opacity: 0.5},
   noDot: {opacity: 0},
   onPicture: {color: colors.onPicture},
   score: {color: colors.star},

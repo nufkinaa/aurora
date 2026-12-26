@@ -8,7 +8,7 @@ file's git history.
 
 - **Aurora for TV 6.5.0 and for Android phones 2.5.0.**
 - **On the TV and in the phone app too, you can see what is on the server.** A small green play mark on a poster means that it starts right away, and a title's page says "On the server" or "Not on the server yet", with 4K, Dolby Vision, HDR10+, HDR, Dolby Atmos and DTS beside it.
-- **The list of versions was made again there as well:** what is on the server first, then what there is to get. Each says how sharp it is, its picture and sound, its size, its languages and how many people share it, in green, yellow or red. "All files" stand in groups by sharpness.
+- **The list of versions was made again there as well:** what is on the server first, then what there is to get. Each says how sharp it is, its picture and sound, its size, its languages and how many people share it, in green, yellow or red. "All files" stand in groups by sharpness, on the website too with the ones most people share first.
 - **"Choose together" stands right by "Help me choose" on the TV and in the phone app too:** in the TV's side menu, in Search, and at the end of the phone's Home.
 - **On an Android phone, what you downloaded has its real page.** A poster on Downloads opens the movie's or the show's own page: the picture, the story, who is in it and every season with its episodes. It works without a connection too: what is on this phone plays, and the other episodes say that they aren't here.
 - A download that lost the connection just as it was done no longer stays without its picture or its subtitles.

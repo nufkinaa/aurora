@@ -29,7 +29,6 @@ const Head = ({icon, count, children}: {icon: IconName; count?: number; children
     {count ? <Text style={[type.name, s.count]}>{count}</Text> : null}
   </View>
 );
-const listed = (words: (string | null | undefined | false)[]) => words.filter(Boolean).join(', ');
 
 /** `all`: at every file at once, for when nothing fits by itself. */
 export const openVersions = (page: TitlePage, ep: Ep | null, all = false) => openPanel(<Versions page={page} ep={ep} all={all} />);
@@ -173,7 +172,11 @@ const File = React.memo(function File({x, last, onGet, onPlay}: {x: Stream; last
   return (
     <View style={[s.file, last && s.last]}>
       <Tap flat uiId="detail.source.download" hitSlop={0} onPress={() => onGet(x)} accessibilityRole="button" accessibilityLabel={copySays(x, warn, name)} style={s.fileGo}>
-        <CopyWords copy={{...x, seeders: x.seeders || 0}} name={x.recommended ? 'The best choice' : null} best={!!x.recommended} file={name} warn={warn} bad={isEarly(x) || !!x.badHere} />
+        <CopyWords copy={{...x, seeders: x.seeders || 0}} name={x.recommended ? 'The best choice' : null} best={!!x.recommended} file={name} warn={warn} bad={isEarly(x) || !!x.badHere}>
+          <View style={s.end}>
+            <Icon name="download" size={21} color={colors.textDim} />
+          </View>
+        </CopyWords>
       </Tap>
       <IconBtn icon="play" small says="Play it now, without keeping it" uiId="detail.source.play" onPress={() => onPlay(x)} />
     </View>

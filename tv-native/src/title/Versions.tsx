@@ -183,7 +183,7 @@ const keyOf = (r: FileRow, i: number) => ('head' in r ? r.head : `${r.file.infoH
 const PAD = 13 - theme.focus.borderWidth;
 const styles = StyleSheet.create({
   wait: {alignSelf: 'flex-start', marginVertical: 14},
-  files: {height: 340},
+  files: {height: 380},
   head: {flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, marginBottom: 2},
   headWords: {color: theme.colors.textDim, fontSize: 15, lineHeight: 20, fontWeight: '600'},
   count: {color: theme.colors.textFaint},

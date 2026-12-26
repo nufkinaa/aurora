@@ -154,7 +154,9 @@ export const openVersions = (t, ep, { onChange, onGet, onPick, all = false }) =>
     const nameOfTier = (q) => (q === "2160p" ? "4K" : q === "SD" ? "Less than 720p" : q);
     const list = el("div", {});
     const paint = () => {
-      const rows = (q) => found.streams.filter((s) => tierOf(s) === q).map((s) => {
+      // (the best choice, then the ones most people share)
+      const first = (a, b) => !!b.recommended - !!a.recommended || (b.seeders || 0) - (a.seeders || 0);
+      const rows = (q) => found.streams.filter((s) => tierOf(s) === q).sort(first).map((s) => {
         const warn = [sourceBadge(s), s.dubbed && "Dubbed", s.badHere && `Reported here: ${s.badHere.label}`].filter(Boolean).join(", ");
         return el("div", { class: "file" },
           el("button", { type: "button", class: "line version copy focusable", "data-ui": "detail.source.download", title: s.release || s.filename || null, onclick: (e) => get(s, e.currentTarget) },

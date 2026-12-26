@@ -12,12 +12,12 @@ const SAID = {sharp: colors.text, pic: colors.star, snd: '#c0b6ff', many: colors
 const LIT = {sharp: colors.bg, pic: '#7a5300', snd: '#5a3fc0', many: '#0a7a4b', some: '#7d6000', few: '#b3202f'};
 const EDGE = {sharp: 'rgba(226,222,255,0.42)', pic: 'rgba(255,211,122,0.5)', snd: 'rgba(157,140,255,0.6)'};
 
-export const Tags = React.memo(function Tags({of, lit, style}: {of: Tag[]; /** on white */ lit?: boolean; style?: StyleProp<ViewStyle>}) {
+export const Tags = React.memo(function Tags({of, lit, over, style}: {of: Tag[]; /** on white */ lit?: boolean; /** over a picture */ over?: boolean; style?: StyleProp<ViewStyle>}) {
   if (!of.length) return null;
   return (
     <View style={[styles.tags, style]}>
       {of.map(({words, kind}) => (
-        <Text key={words} style={[styles.tag, {color: (lit ? LIT : SAID)[kind], borderColor: lit ? LIT[kind] : EDGE[kind]}]} allowFontScaling={false}>
+        <Text key={words} style={[styles.tag, {color: (lit ? LIT : SAID)[kind], borderColor: lit ? LIT[kind] : EDGE[kind]}, over && styles.over]} allowFontScaling={false}>
           {words}
         </Text>
       ))}
@@ -40,7 +40,7 @@ export const Stands = ({here, words, tags, style, children}: {here: boolean; wor
     {tags.length ? (
       <View style={styles.standTags}>
         {here ? null : <Text style={[styles.hereWords, styles.upTo]}>up to</Text>}
-        <Tags of={tags} />
+        <Tags of={tags} over />
         {children}
       </View>
     ) : (
@@ -110,6 +110,8 @@ export default function CopyWords({copy, name, best, file, warn, bad, lit, child
 const styles = StyleSheet.create({
   tags: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7},
   tag: {paddingHorizontal: 6, borderWidth: 1.5, borderRadius: 6, fontSize: 12.5, lineHeight: 18, fontWeight: '700'},
+  // (its words stay readable on a bright spot of the picture)
+  over: {backgroundColor: 'rgba(6,5,16,0.42)'},
   here: {flexDirection: 'row', alignItems: 'center', gap: 6},
   hereWords: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600'},
   notHere: {color: '#dcdaea'},

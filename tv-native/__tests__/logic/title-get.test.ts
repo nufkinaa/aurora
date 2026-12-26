@@ -67,10 +67,10 @@ describe('what a copy is, in words', () => {
     expect([30, 29, 5, 4, 0].map(seeders => copyFacts({seeders})[0].tone)).toEqual(['many', 'some', 'some', 'few', 'few']);
   });
   test('all files: under a heading for each sharpness, none over the only one', () => {
-    const all = [s('a', '1080p', 3), s('b', '2160p', 20), s('c', '480p', 1), s('d', '1080p', 6)];
+    const all = [s('a', '1080p', 3), s('b', '2160p', 20), s('c', '480p', 1), s('d', '1080p', 6, {seeders: 900}), s('e', '1080p', 6, {seeders: 40, recommended: true})];
     const rows = (only: string | null, of = all) => fileRows(of, only).map(r => ('head' in r ? `${r.head} ${r.count}` : r.file.infoHash));
-    expect(rows(null)).toEqual(['4K 1', 'b', '1080p 2', 'a', 'd', 'Less than 720p 1', 'c']);
-    expect(rows('1080p')).toEqual(['a', 'd']);
+    expect(rows(null)).toEqual(['4K 1', 'b', '1080p 3', 'e', 'd', 'a', 'Less than 720p 1', 'c']);
+    expect(rows('1080p')).toEqual(['e', 'd', 'a']);
     expect(rows(null, [all[0]])).toEqual(['a']);
     expect(sharpWords(all).map(w => w.label)).toEqual(['All', '4K', '1080p', 'Less']);
     expect(sharpWords([all[0]])).toEqual([]);
