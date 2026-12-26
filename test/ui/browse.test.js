@@ -248,6 +248,13 @@ ui.test("Help me choose: one title with its reason, another at a press, the one 
     had.push(await name());
   }
   assert.equal(new Set(had).size, had.length, "nothing comes twice before everything was shown");
+  // (the way to the others, with "Previous" beside it, is not behind the dock on a low phone)
+  const size = page.viewportSize();
+  for (const [width, height] of [[375, 553], [360, 560], [320, 568], [390, 664]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(() => { const n = document.querySelector('[data-ui="choose.together"]'); const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 6)); });
+  }
+  await page.setViewportSize(size);
   await page.click('[data-ui="choose.back"]');
   await changes(had[5]);
   assert.equal(await name(), had[4], "the one before is a press away");
@@ -258,6 +265,34 @@ ui.test("Help me choose: one title with its reason, another at a press, the one 
   await page.goBack();
   await page.waitForSelector(".choose-hero .hero-do .btn-primary");
   assert.equal(await name(), last);
+});
+
+// (on a low screen, between the bars of a phone's browser, the way to the others was behind the dock: nobody saw there was one)
+ui.test("Choose together stands beside Help me choose, on Search and at the end of Home, and is seen on a low phone", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  const seen = (ui) => page.waitForFunction((u) => {
+    const n = document.querySelector(`[data-ui="${u}"]`);
+    if (!n) return false;
+    const r = n.getBoundingClientRect();
+    const at = (y) => { const e = document.elementFromPoint(r.left + r.width / 2, y); return !!e && n.contains(e); };
+    return r.left >= 0 && r.right <= innerWidth && at(r.top + 4) && at(r.bottom - 4);
+  }, ui);
+  const row = (a, b) => page.evaluate(([x, y]) => { const [p, q] = [x, y].map((u) => document.querySelector(`[data-ui="${u}"]`).getBoundingClientRect()); return Math.abs(p.top - q.top) < 2 && q.left >= p.right; }, [a, b]);
+  for (const [width, height] of [[390, 664], [360, 560], [320, 568], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await goto("#/search");
+    await seen("search.choose");
+    await seen("search.together");
+    assert.ok(await row("search.choose", "search.together"), `side by side on Search, ${width} wide`);
+    await goto("#/");
+    await page.locator('[data-ui="home.together"]').scrollIntoViewIfNeeded();
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await seen("home.together");
+    assert.ok(await row("home.choose", "home.together"), `side by side on Home, ${width} wide`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `nothing wider than ${width}`);
+  }
+  await page.click('[data-ui="home.together"]');
+  await page.waitForFunction(() => location.hash.startsWith("#/group"));
 });
 
 ui.test("the old addresses lead to Help me choose and to Search", async ({ page, goto, signIn, freshProfile }) => {

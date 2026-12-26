@@ -335,7 +335,9 @@ export const renderSearch = async (root) => {
       el("nav", { class: "find-places", "aria-label": "Browse" },
         el("a", { class: "focusable only-phone", href: "#/movies", "data-ui": "nav.movies" }, "Movies"),
         el("a", { class: "focusable only-phone", href: "#/shows", "data-ui": "nav.shows" }, "Shows"),
-        el("a", { class: "focusable", href: "#/choose", "data-ui": "search.choose" }, "Help me choose", el("span", { html: icons.chevronRight, "aria-hidden": "true" }))),
+        el("span", { class: "find-choose" }, // (side by side, also where they need a line of their own)
+          el("a", { class: "focusable", href: "#/choose", "data-ui": "search.choose" }, "Help me choose", el("span", { html: icons.chevronRight, "aria-hidden": "true" })),
+          kidsOff ? null : el("a", { class: "focusable", href: "#/group", "data-ui": "search.together" }, "Choose together", el("span", { html: icons.chevronRight, "aria-hidden": "true" })))),
       el("div", { class: "find-start" }, looked, ask), house);
     recents.load().then(() => { if (start === mine) paintLooked(); }).catch(() => {});
     if (!kidsOff) askable().then((on) => { if (start === mine) ask.hidden = !on; });

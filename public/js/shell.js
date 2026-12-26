@@ -15,7 +15,7 @@ const dock = $("#dock");
 const PLACES = {
   "": "home", movies: "movies", movie: "movies", shows: "shows", show: "shows", list: "list", calendar: "list",
   search: "search", discover: "search", person: "search", downloads: "downloads", saved: "downloads",
-  you: "you", preferences: "you", new: "you", wrapped: "you", taste: "you", household: "home", group: "you", choose: "search", franchise: "search",
+  you: "you", preferences: "you", new: "you", wrapped: "you", taste: "you", household: "home", group: "search", choose: "search", franchise: "search",
 };
 const IN_DOCK = { movies: "browse", shows: "browse", search: "browse" }; // (a phone's; a tablet has them all)
 const TOPS = new Set(["", "movies", "shows", "list", "search", "downloads", "you"]); // what a place opens with; anything else is a page inside

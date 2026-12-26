@@ -4,6 +4,12 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.21.3 — 2026-12-26
+
+- **"Choose together" stands right beside "Help me choose",** in Search (Browse on a phone) and at the end of Home. It was one page further in, small and at the bottom.
+- **On a phone with a low screen, and on an iPad held upright,** the button "Choose together" on the page Help me choose lay behind the bar at the bottom, so nobody could see there was one. Now it is above it, at every size.
+- "Can't reach Aurora" is no longer cut off at both sides on a narrow phone.
+
 ## 1.21.2 — 2026-12-25
 
 - **The white line around a poster is whole.** Under the mouse a poster rises a little, and the edge of its row cut off the top of the line around it: half of it on most screens, more on large ones. Now there is room for all of it, in every row.
