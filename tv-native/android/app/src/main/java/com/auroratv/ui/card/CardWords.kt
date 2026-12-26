@@ -111,7 +111,7 @@ object CardWords {
     if (c.here && poster) corner(canvas)
     val before = c.here && !poster
     val side = if (before) sub.textSize * 0.8f else 0f
-    if (before) plays(canvas, pad, foot - sub.fontSpacing / 2, side, UiTheme.ink)
+    if (before) plays(canvas, pad, foot - sub.fontSpacing / 2, side, GREEN)
     if (c.tile.isNotEmpty()) {
       // no picture: the words have all of the card above the bar
       val top = h - foot

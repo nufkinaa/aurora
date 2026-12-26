@@ -74,7 +74,7 @@ export const Episode = memo(
     const line = (
       <View style={[s.line, waits && s.lineEnd]}>
         {seen ? <Icon name="check" size={16} color={colors.good} /> : null}
-        {here && !waits ? <View style={s.plays}><Icon name="play" size={15} color={colors.text} /></View> : null}
+        {here && !waits ? <View style={s.plays}><Icon name="play" size={15} color={colors.good} /></View> : null}
         {waits || alone ? <Text style={type.small}>{sub}</Text> : <Sub imdbId={imdbId} ep={ep} sub={sub} coming={!!coming} />}
       </View>
     );
