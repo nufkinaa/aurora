@@ -60,6 +60,10 @@ export const icons = {
   sort: line('<path d="M4 7h16M7 12h10M10 17h4"/>'),
   trash: line('<path d="M4.5 6.5h15M9.5 6.5V5A1.5 1.5 0 0 1 11 3.5h2A1.5 1.5 0 0 1 14.5 5v1.5M6.5 6.5l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12M10.2 10.5v6M13.8 10.5v6"/>'),
   versions: line('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 4.5H7A2.5 2.5 0 0 0 4.5 7v9"/>'),
+  // (what a copy is: its size, its languages, where it was made from)
+  size: line('<path d="M5.4 5.5h13.2l2.4 7.7v3.3a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-3.3zM3 13.2h18M7 16.2h.01M10 16.2h.01"/>'),
+  globe: line('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.2 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.2-3.6-8.5s1.2-6.2 3.6-8.5z"/>'),
+  disc: line('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.3"/>'),
   eye: line('<path d="M2.8 12S6 5.8 12 5.8 21.2 12 21.2 12 18 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.8"/>'),
   heart: line('<path d="M12 20S3.5 15 3.5 9.2A4.7 4.7 0 0 1 12 6.5a4.7 4.7 0 0 1 8.5 2.7C20.5 15 12 20 12 20z"/>'),
   thumb: line('<path d="M7.5 10.5 11 3.8c1.6 0 2.7 1.2 2.4 2.8l-.6 3.1h5.1a2 2 0 0 1 2 2.4l-1.2 6a2.2 2.2 0 0 1-2.2 1.8h-9zM7.5 10.5H4v9.4h3.5"/>'),

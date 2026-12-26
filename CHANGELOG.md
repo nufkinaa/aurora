@@ -13,6 +13,13 @@ file's git history.
 - **On an Android phone, what you downloaded has its real page.** A poster on Downloads opens the movie's or the show's own page: the picture, the story, who is in it and every season with its episodes. It works without a connection too: what is on this phone plays, and the other episodes say that they aren't here.
 - A download that lost the connection just as it was done no longer stays without its picture or its subtitles.
 
+## 1.21.4 — 2026-12-26
+
+- **You can see what is on the server.** A movie's page says "On the server" or "Not on the server yet" right under its year and length, and a show's page says how many of its episodes are there. On every poster a small green play mark means that it starts right away, and Home, Search, Help me choose and Choose together say it in the same words.
+- **Dolby Vision, HDR10+, HDR, Dolby Atmos and DTS are back beside a title,** with 4K or 1080p, for what is on the server and for the best there is to get.
+- **The window with the versions was made again.** What is on the server stands first, with a tick on the one that Play uses. Each version says how sharp it is, its picture and sound, its size, its languages and how many people share it: green for many, yellow for some, red for hardly any. "All files" stand in groups by sharpness.
+- The line about the versions on a movie's page opens that window.
+
 ## 1.21.3 — 2026-12-26
 
 - **"Choose together" stands right beside "Help me choose",** in Search (Browse on a phone) and at the end of Home. It was one page further in, small and at the bottom.

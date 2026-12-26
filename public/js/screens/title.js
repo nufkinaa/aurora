@@ -2,7 +2,7 @@
 // picture with its name, the light lit as far as you are, one button, five
 // tools; under it the episodes, who is in it and what is like it. What it
 // knows and does is in js/title/*.
-import { el, icons, keysAt, toast, emptyState, fmtDuration, endsAt, scoreMark, restoreScrollY } from "../ui.js";
+import { el, icons, keysAt, toast, emptyState, fmtDuration, endsAt, scoreMark, restoreScrollY, resolveAirStates } from "../ui.js";
 import { state, downloads } from "../state.js";
 import { hero, playButton } from "../hero.js";
 import { rise } from "../horizon.js";
@@ -16,7 +16,8 @@ import { askCancelDownload } from "../dlcancel.js";
 import { openTitle, readLib, fill, placeIn, playWord, isCopy } from "../title/data.js";
 import { onIndex } from "../offline.js";
 import { onLeaving } from "../offlineUi.js";
-import { getIt, look, jobOf, isLive, sameThing } from "../title/get.js";
+import { getIt, look, jobOf, isLive, sameThing, upTo } from "../title/get.js";
+import { hereMark, tagsOf, HERE, NOT_HERE } from "../formats.js";
 import { whenWords, shareOf } from "../onway.js";
 import { toolRow } from "../title/tools.js";
 import { episodeList } from "../title/episodes.js";
@@ -121,6 +122,24 @@ export const renderTitle = async (root, { source, type, address }) => {
     ].filter(Boolean);
     return list.length > 1 || !t.late ? list : [bone("240px")];
   };
+  // Is it on the server, and what is it: sharpness, picture, sound. A film's line opens its versions.
+  let most = null; // (one that is not here: the most there is to get)
+  const copyLine = (now) => {
+    if (t.away || (t.lib && t.lib.unavailable) || (t.late && !t.lib)) return null;
+    const file = t.isShow ? now.ep && now.ep.local : t.lib;
+    const all = t.isShow ? t.seasons.filter((s) => s.number > 0).flatMap((s) => { const air = resolveAirStates(s.episodes); return s.episodes.filter((e, i) => air[i] === "aired"); }) : [];
+    const have = all.filter((e) => e.local).length;
+    if (t.isShow && !all.length) return null;
+    const here = t.isShow ? have > 0 : !!t.lib;
+    const words = !here ? el("span", {}, NOT_HERE) : t.isShow && have < all.length ? hereMark(`${have} of ${all.length} episodes ${HERE.toLowerCase()}`) : hereMark();
+    const tags = file ? tagsOf(file) : !t.isShow && !here && most ? tagsOf(most) : [];
+    const opens = !t.isShow && ((t.canGet && !(state.profile && state.profile.kids)) || copiesOf(t).length > 1);
+    const go = opens ? el("i", { class: "copy-go", "aria-hidden": "true", html: icons.chevronRight }) : null;
+    const inside = [words, tags.length ? el("span", { class: "tags" }, here ? null : el("span", { class: "up-to" }, "up to"), tags, go) : go];
+    return opens
+      ? el("button", { type: "button", class: "copy-line focusable", title: "Versions", "aria-haspopup": "dialog", "data-ui": "detail.sources", onclick: () => versionsOf(null) }, ...inside)
+      : el("div", { class: "copy-line" }, ...inside);
+  };
   const mainButton = (now) => {
     const { ep } = now;
     const file = t.isShow ? ep && ep.local : t.lib;
@@ -153,7 +172,7 @@ export const renderTitle = async (root, { source, type, address }) => {
       if (left || t.lib) said.splice(said.length - Math.min(2, t.genres.length), 0, endsAt(left || t.length));
     }
     return {
-      item, facts: said, small, p: now.p, dim: now.done, sun: now.resume,
+      item, facts: said, copy: copyLine(now), small, p: now.p, dim: now.done, sun: now.resume,
       story: t.story || (t.late ? twoLines() : null),
       actions: [mainButton(now), tools.node],
       after: t.away ? el("p", { class: "hero-note" }, `${t.away === "gone" ? "The server doesn't have it any more." : navigator.onLine === false ? "No connection." : "Can't reach Aurora."} What's on this device still plays.`) : null,
@@ -300,7 +319,10 @@ export const renderTitle = async (root, { source, type, address }) => {
     carry();
   });
   // A film that is not here: whether it is out at all is known before Play is pressed.
-  if (!t.isShow && !t.lib && t.canGet && !waiting) look(t).then(({ release }) => {
+  if (!t.isShow && !t.lib && t.canGet && !waiting) look(t).then(({ streams, release }) => {
+    if (!screen.isConnected || t.lib) return;
+    most = upTo(streams); // (and what it comes in)
+    if (most && !waiting) paintTop();
     if (!release || release.state === "good" || !release.line || !screen.isConnected || waiting) return;
     line = release.line;
     paintTop();

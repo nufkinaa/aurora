@@ -29,6 +29,17 @@ export const look = (t, ep = null) => {
 };
 // Never by itself: a cinema recording, a dub, or one somebody here said was bad.
 export const isGood = (s) => !isEarly(s) && !s.dubbed && !s.badHere;
+// The most there is to get, for the title's page: how sharp, and the best picture and sound of that sharpness.
+const RANK = ["Dolby Vision", "HDR10+", "HDR10", "HLG", "Dolby Atmos", "DTS:X", "DTS-HD MA", "TrueHD", "DTS-HD", "DTS", "Dolby Digital+", "Dolby Digital"];
+export const upTo = (streams) => {
+  const good = streams.filter((s) => isGood(s) && !s.hardsub);
+  const alive = good.some((s) => s.seeders >= 5) ? good.filter((s) => s.seeders >= 5) : good;
+  const quality = ["2160p", "1080p", "720p"].find((q) => alive.some((s) => s.quality === q));
+  if (!quality) return null;
+  const all = new Set(alive.filter((s) => s.quality === quality).flatMap((s) => s.formats || []));
+  const best = (from, to) => RANK.slice(from, to).find((f) => all.has(f));
+  return { quality, formats: [best(0, 4), best(4)].filter(Boolean) };
+};
 const bestOf = (list) => list.find((s) => s.recommended && isGood(s)) || list.find((s) => isGood(s) && !s.hardsub) || list.find(isGood) || null;
 
 // Asks the server for one copy. -> the job, or null (and the person was told why)

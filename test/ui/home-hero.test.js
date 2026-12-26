@@ -124,7 +124,7 @@ ui.test("a card says which episode, how much is left and when it ends; one press
   let saved = "";
   for (let i = 0; i < 40 && !saved.includes("Suggested 0"); i++) { saved = JSON.stringify(await api.get(`/api/profiles/${me.id}/watchlist`, mine)); await page.waitForTimeout(250); }
   assert.ok(saved.includes("Suggested 0"), saved);
-  assert.match(await page.locator(".hero .facts").textContent(), /Not here yet/);
+  assert.match(await page.locator(".hero .facts").textContent(), /Not on the server yet/);
 });
 
 ui.test("a finger drawn across goes to the next suggestion and back; down the page it only scrolls; Not for me puts one away, with the way back", { viewport: { width: 393, height: 852 }, device: IPHONE, allow: ALLOW }, async ({ page, context, goto, signIn, freshProfile, lib, api }) => {

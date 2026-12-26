@@ -423,7 +423,8 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], eyes
 
   // The page with these presses done, whatever it is like now
   let lost = "";
-  const arrive = async (def, path) => (await arrived(def, path)) || (here = null, base = null, arrived(def, path));
+  // (a menu opened before the page has heard that a TV is on has no line for it: the last try is on the same page, a moment later)
+  const arrive = async (def, path) => (await arrived(def, path)) || (here = null, base = null, await arrived(def, path)) || (await sleep(3000), here = null, arrived(def, path));
   // (a made-up film is short: at its end the next one begins by itself, whatever is pressed)
   const ending = () => page.evaluate(() => { const v = document.querySelector(".player video"); return !!v && v.duration - v.currentTime < 14; }).catch(() => false);
   const arrived = async (def, path) => {

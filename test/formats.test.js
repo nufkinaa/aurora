@@ -79,3 +79,16 @@ test("a probed track in the same words, with its channels", () => {
   assert.equal(says({ codec: "aac", channels: 2 }), "Stereo");
   assert.equal(says({ codec: "aac", channels: 6 }), "5.1");
 });
+
+test("a file that is here, as it was measured; its name only adds what a measurement cannot see", () => {
+  const { measured } = require("../src/media/formats");
+  const file = (hdr, sound, more = {}) => ({ video: { hdr, ...more }, audioStreams: sound ? [sound] : [] });
+  const dd = { codec: "eac3", channels: 6, layout: "5.1(side)" };
+  assert.deepEqual(measured(file("dolby-vision", { codec: "truehd", atmos: true, channels: 8 }, { dvCompat: 1 }), "Film.mkv"), ["Dolby Vision", "HDR10", "Dolby Atmos 7.1"]);
+  assert.deepEqual(measured(file("hdr10", dd), "Film.2024.2160p.HDR10+.DDP5.1.Atmos.mkv"), ["HDR10+", "Dolby Atmos 5.1"]);
+  assert.deepEqual(measured(file("hlg", { codec: "dts", profile: "DTS-HD MA", channels: 6 }), "Film.mkv"), ["HLG", "DTS-HD MA 5.1"]);
+  assert.deepEqual(measured(file(null, { codec: "aac", channels: 6 }), "Film.2024.2160p.DV.HDR10+.Atmos.mkv"), ["5.1"], "a name that promises more than the file has is not believed");
+  assert.deepEqual(measured(file(null, { codec: "aac", channels: 2 }), "Film.mkv"), [], "plain stereo is no news");
+  assert.deepEqual(measured(file(null, { codec: "ac3", channels: 2 }), "Film.mkv"), ["Dolby Digital"]);
+  assert.deepEqual(measured(null, "Film.mkv"), []);
+});

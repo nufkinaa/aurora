@@ -10,6 +10,7 @@ import { openCardMenu, warmMyList } from "../cardmenu.js";
 import { warmTitle } from "../prefetch.js";
 import { playNow, placed } from "../playnow.js";
 import { pageHref } from "../finds.js";
+import { hereFacts, isHere } from "../formats.js";
 import { track } from "../usage.js";
 
 const KINDS = [["", "Anything"], ["movie", "A movie"], ["show", "A show"]];
@@ -101,8 +102,9 @@ export const renderChoose = async (root) => {
         scoreMark(score),
         it.year ? el("span", {}, String(it.year)) : null,
         show ? el("span", {}, seasons ? `${seasons} season${seasons === 1 ? "" : "s"}` : "Show") : mins ? el("span", {}, fmtDuration(mins)) : null,
-        mins && (it.source !== "stream" || it.inLibrary) ? endsAt(mins) : null,
-        ...(it.genres || m.genres || []).slice(0, 1).map((g) => el("span", {}, g)),
+        ...hereFacts(it),
+        mins && isHere(it) ? endsAt(mins) : null,
+        ...(it.genres || m.genres || []).slice(0, 1).map((g) => el("span", { class: "kind" }, g)),
       ].filter(Boolean),
       small: why,
       story: it.synopsis || m.synopsis || null,

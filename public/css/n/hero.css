@@ -31,6 +31,10 @@
 .hero-big .ends { margin-inline-start: 12px; font-size: 1.02rem; font-weight: 580; letter-spacing: 0; color: #dcdaea; } .hero-big { margin-top: 1px; font-size: 1.95rem; font-weight: 690; letter-spacing: -.028em; line-height: 1.15; }
 /* (the dot is drawn on the space between two of them, and a space where a line breaks is nothing: no line begins or ends with a dot) */
 .facts { margin-top: 20px; font-weight: 580; color: #dcdaea; } .facts > * { white-space: nowrap; } .facts > .score { vertical-align: top; } .facts > * + *::before { content: " "; white-space: normal; word-spacing: calc(27px - .22em); background: radial-gradient(circle at 50% 56%, currentColor 1.2px, transparent 1.9px); opacity: .5; }
+/* on the server or not, and the formats a copy carries: the picture's in gold, the sound's in violet (js/formats.js) */
+.here { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); white-space: nowrap; } .here i { display: grid; } .here svg { width: 14px; height: 14px; color: var(--green); }
+.tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 7px; } .tag { padding: 0 7px; border-radius: 6px; font-size: .8rem; font-weight: 660; line-height: 1.6; letter-spacing: .005em; white-space: nowrap; color: var(--ink); box-shadow: inset 0 0 0 1.5px rgba(226, 222, 255, .42); } .tag.pic { color: var(--gold); box-shadow: inset 0 0 0 1.5px rgba(255, 211, 122, .5); } .tag.snd { color: #c0b6ff; box-shadow: inset 0 0 0 1.5px rgba(157, 140, 255, .6); }
+.copy-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 10px; font-weight: 580; color: #dcdaea; text-align: start; text-shadow: 0 0 14px rgba(7, 7, 13, .6), 0 1px 3px rgba(7, 7, 13, .55); } button.copy-line { min-height: 44px; min-width: 44px; margin: 0 0 -10px; } /* (room for a finger, and the words stay where they are) */ .copy-line .up-to { color: var(--ink-2); font-weight: 560; } .copy-go { display: grid; margin-inline-start: -1px; opacity: .6; } .here + .copy-go, .copy-line > span + .copy-go { margin-inline-start: -8px; } .copy-go svg { width: 16px; height: 16px; } @media (hover: hover) { button.copy-line:hover { color: #fff; } button.copy-line:hover .copy-go { opacity: 1; } }
 .score { color: var(--gold); display: inline-flex; align-items: center; gap: 5px; } .score svg { width: 15px; height: 15px; }
 .hero-story { margin-top: 8px; color: #d5d3e4; font-size: 1.04rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hero-do { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
@@ -41,7 +45,7 @@
   .hero-say { right: 18px; bottom: calc(var(--bend) + 40px); max-width: none; display: grid; justify-items: center; text-align: center; }
   .logo-art { height: 104px; max-width: 280px; object-position: 50% 100%; } .logo-words { font-size: 2.5rem; } .logo-words.long { font-size: 2rem; }
   .hero-name > .logo-words { left: 50%; transform: translateX(-50%); width: max-content; max-width: min(17ch, calc(100vw - 36px)); }
-  .hero-small { margin-top: 14px; } .hero-big { font-size: 1.62rem; } .facts { text-align: center; margin-top: 14px; font-size: .95rem; } .facts > .ends ~ *, .facts > .kind { display: none; }
+  .copy-line, .copy-line .tags { justify-content: center; } .copy-line { font-size: .95rem; } .hero-small { margin-top: 14px; } .hero-big { font-size: 1.62rem; } .facts { text-align: center; margin-top: 14px; font-size: .95rem; } .facts > .ends ~ *, .facts > .here ~ .ends, .facts > .kind { display: none; }
   .hero-do { width: 100%; margin-top: 18px; } .hero-do .btn-primary { flex: 1; } .hero-do .btn:not(.btn-icon) { padding-inline: clamp(12px, 4vw, 26px); }
   .logo-words { font-size: min(2.5rem, 12.5vw); } .logo-words.long { font-size: min(2rem, 9.5vw); }
 }
@@ -49,7 +53,7 @@
 @media (max-height: 480px) {
   .hero { height: calc(100svh - var(--dock-h)); min-height: calc(var(--bar-h) + 200px); } .hero-say, .title-page .hero-say { bottom: calc(var(--bend) + 18px); }
   .logo-art { height: 72px; } .logo-words { font-size: 2.2rem; } .logo-words.long { font-size: 1.7rem; } .hero-story, .hero .hero-say > .hero-story { display: none; }
-  .hero-small, .facts { margin-top: 10px; } .hero-do { margin-top: 14px; } .title-page .hero-big { min-height: 0; }
+  .hero-small, .facts { margin-top: 10px; } .hero-do { margin-top: 14px; } .title-page .hero-big { min-height: 0; } div.copy-line { display: none; } /* (how many of a show's episodes are here: they say so themselves, under it) */
 }
 .no-hero { padding-top: calc(var(--bar-h) + 20px); }
 /* Home: a suggestion, and under it what they are watching: that row stands whole on the first screen, so the

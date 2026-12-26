@@ -6,6 +6,7 @@ import { untilLeave } from "./router.js";
 import { currentScope } from "./focus.js";
 import { uiHit } from "./telemetry.js"; // [analytics]
 import { addedLine, seenLine, cardMeta } from "./groupwords.js";
+import { HERE } from "./formats.js";
 
 const VERDICTS = { no: { word: "No", ui: "group.no" }, maybe: { word: "Maybe", ui: "group.maybe" }, yes: { word: "Yes", ui: "group.yes" } };
 const FAR = { x: 110, y: 100, fling: 0.55 }; // how far, or how fast, a card goes before it is an answer
@@ -54,7 +55,7 @@ export const voteDeck = ({ top, onAdd, send, sent, done }) => {
     if (about.dataset.key === now.key) return;
     about.dataset.key = now.key;
     const note = [addedLine(now.addedBy), seenLine(now.seenBy)].filter(Boolean).join(". ");
-    about.replaceChildren(el("h1", { dir: "auto" }, now.title), el("p", { class: "deck-meta" }, [cardMeta(now), now.lib && "Ready to play"].filter(Boolean).join(" · ")),
+    about.replaceChildren(el("h1", { dir: "auto" }, now.title), el("p", { class: "deck-meta" }, [cardMeta(now), now.lib && HERE].filter(Boolean).join(" · ")),
       el("p", { class: "deck-line", dir: "auto" }, note || now.line || ""));
   };
   const throwOff = (n, v, { dx = 0, dy = 0 } = {}) => {
