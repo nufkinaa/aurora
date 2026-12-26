@@ -130,7 +130,7 @@ module.exports = {
   "home.hero.undo": "t", // takes back its Not for me (elsewhere: on the toast)
   "home.party": "wp", // somebody is watching together: Join
   "home.choose": "wp", // Help me choose, at the end of Home
-  "home.together": "w", // Choose together, beside it
+  "home.together": "wp", // Choose together, beside it
   "home.retry": "wp",
   "home.hh.all": "wtp", // "Show all recommended"
   "home.wrapped": "wtp", // the Wrapped season shortcut on Home: gone at 2027-01-01 Israel time (public/js/wrappedPromo.js, tv-native src/wrappedSeason.ts)
@@ -307,7 +307,7 @@ module.exports = {
   "search.best.open": "wp",
   "search.best.play": "wtp",
   "search.choose": "wtp",
-  "search.together": "w", // Choose together, beside it
+  "search.together": "wtp", // Choose together, beside it
   "search.example": "wtp", // a sentence to try
   "search.person.open": "wtp",
   "search.recent.forget": "wtp",

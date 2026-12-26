@@ -206,7 +206,8 @@ export default function Home() {
         ListFooterComponent={
           nothing ? null : (
             <View style={s.choose}>
-              <Btn label="Help me choose" uiId="home.choose" onPress={() => pushPhone('Pick')} />
+              <Btn label="Help me choose" uiId="home.choose" style={s.choice} onPress={() => pushPhone('Pick')} />
+              {me?.kids ? null : <Btn label="Choose together" uiId="home.together" style={s.choice} onPress={() => pushPhone('GroupPick')} />}
             </View>
           )
         }
@@ -295,6 +296,7 @@ const s = StyleSheet.create({
   root: {flex: 1},
   close: {paddingHorizontal: 14},
   slim: {width: 46},
-  choose: {alignItems: 'center', paddingHorizontal: space.page, paddingTop: 8, paddingBottom: 40},
+  choose: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, paddingHorizontal: space.page, paddingTop: 8, paddingBottom: 40},
+  choice: {flexGrow: 1, maxWidth: 260, paddingHorizontal: 8}, // (the two side by side also on a small phone)
   outline: {justifyContent: 'flex-end', alignItems: 'center', gap: 18, paddingHorizontal: space.page, paddingBottom: size.bend + 40},
 });

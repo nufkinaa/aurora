@@ -55,7 +55,8 @@ export function SearchRoute() {
 function Search({opened, given, voice: spoken}: {opened?: boolean; given?: string; voice?: boolean}) {
   const nav = usePNav();
   const {profileId} = useApp();
-  const child = useMe(profileId)?.kids?.maxAge != null;
+  const kids = useMe(profileId)?.kids;
+  const child = kids?.maxAge != null;
   const insets = useSafeAreaInsets();
   const top = useTop();
   const field = useRef<TextInput>(null);
@@ -168,6 +169,7 @@ function Search({opened, given, voice: spoken}: {opened?: boolean; given?: strin
           <Lines title={askable && !child ? 'Or say what you feel like' : 'Not sure?'}>
             {askable && !child ? SAY.map(t => <Told key={t} icon="search" text={t} uiId="search.example" onPress={() => send(t)} />) : null}
             <Told icon="new" text="Help me choose" uiId="search.choose" onPress={choose} />
+            {kids ? null : <Told icon="people" text="Choose together" uiId="search.together" onPress={() => pushPhone('GroupPick')} />}
           </Lines>
           {popular.length ? <Shelf title="Popular in this house" items={popular} onPress={open} onMenu={menu} /> : null}
         </>

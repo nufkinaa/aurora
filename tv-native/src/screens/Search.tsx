@@ -44,7 +44,8 @@ type Node = {requestTVFocus?: () => void} | null;
 
 export default function Search({navigation, route}: NativeStackScreenProps<RootStackParamList, 'Search'>) {
   const {profileId} = useApp();
-  const child = useMe(profileId)?.kids?.maxAge != null;
+  const kids = useMe(profileId)?.kids;
+  const child = kids?.maxAge != null;
   const {q, phase, found, recent, type, remember, forget} = useSearch(profileId);
   const {popular, askable} = useSearchStart(profileId);
   useRouteShown(popular !== null);
@@ -213,6 +214,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
               <Line key={s} edgeLeft={!looked.length} icon="search" label={s} uiId="search.example" onPress={() => send(s)} />
             ))}
             <Line edgeLeft={!looked.length} icon="sparkle" label="Help me choose" uiId="search.choose" onPress={choose} />
+            {kids ? null : <Line edgeLeft={!looked.length} icon="people" label="Choose together" uiId="search.together" onPress={() => canNavigate(navigation as never) && navigation.push('GroupPick')} />}
           </View>
         </View>
       ) : phase === 'waiting' ? (
