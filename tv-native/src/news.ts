@@ -10,22 +10,32 @@ type Thing = {title: string; what: string; to?: NewsPlace; /** said on one of th
 const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'play'})[] = [
   {
     icon: 'sparkle',
+    title: "Can't agree? Choose together",
+    what: 'It stands right by Help me choose now. Everyone says yes or no on their own phone, and Aurora shows what you all like.',
+    to: 'GroupPick',
+  },
+  {
+    on: 'phone',
+    icon: 'play',
+    title: 'Downloads have their real page',
+    what: "A poster on Downloads opens the movie's or the show's own page, with its picture, its story and all its episodes. It works without a connection too.",
+  },
+  {
+    icon: 'home',
     title: 'A character for every mood',
     what: 'Happy, Chill, Cozy, Cheeky, Angry, Dreamy, Neon or Movie night: pick a mood, then your face. Fifty are new, from a boxing kangaroo to a cow that meditates.',
     to: 'YourFace',
   },
   {
-    icon: 'home',
+    on: 'tv',
+    icon: 'play',
     title: 'Your episode, at a glance',
     what: "On a show's page the one you stopped in says You're here, or Up next when you finished the one before it. A small play mark before the length says that an episode is downloaded.",
   },
-  {
-    icon: 'play',
-    title: 'Your movie goes on where it was',
-    what: "After a power cut it goes back about five seconds, not half a minute. And when the server was away for a moment, the movie goes on by itself as soon as it is back.",
-  },
 ];
 const EARLIER: Thing[] = [
+  {on: 'phone', title: 'Your episode, at a glance', what: "On a show's page the one you stopped in says You're here, or Up next when you finished the one before it. A small play mark before the length says that an episode is downloaded."},
+  {title: 'Your movie goes on where it was', what: 'After a power cut it goes back about five seconds, not half a minute. And when the server was away for a moment, the movie goes on by itself as soon as it is back.'},
   {title: 'Subtitles are there sooner', what: 'The ones inside a movie no longer wait for the whole file, and the Hebrew ones Aurora makes are ready much earlier. Your language in Settings holds for every movie.', to: 'settings'},
   {on: 'tv', title: 'The remote answers at once', what: 'The menu opens as you press, and a movie jumps as you let go of the arrow. DOWN brings the time line again. The microphone hears a long sentence to its end.', to: 'search'},
   {on: 'phone', title: 'Search finds what you mean', what: 'A number written as a word, a wrong year, a name in another language, or Hebrew typed with the keyboard still on English: Aurora understands. You can also ask in your own words.', to: 'search'},

@@ -107,7 +107,7 @@ function Home({who, onRetry, busy, fallback}: Props & {who: string | null}) {
           <Film id={playing!.id} restart={playing!.restart} profileId={who} onBack={stop} onNext={next} orient={o => phoneNative.setOrientation(o)} />
         </View>
       ) : (
-        <PhoneOverlays film />
+        <PhoneOverlays foot={insets.bottom} />
       )}
     </View>
   );

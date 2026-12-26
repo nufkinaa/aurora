@@ -4,6 +4,13 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.22.0 — 2026-12-26
+
+- **Aurora for TV 6.5.0 and for Android phones 2.5.0.**
+- **"Choose together" stands right by "Help me choose" on the TV and in the phone app too:** in the TV's side menu, in Search, and at the end of the phone's Home.
+- **On an Android phone, what you downloaded has its real page.** A poster on Downloads opens the movie's or the show's own page: the picture, the story, who is in it and every season with its episodes. It works without a connection too: what is on this phone plays, and the other episodes say that they aren't here.
+- A download that lost the connection just as it was done no longer stays without its picture or its subtitles.
+
 ## 1.21.3 — 2026-12-26
 
 - **"Choose together" stands right beside "Help me choose",** in Search (Browse on a phone) and at the end of Home. It was one page further in, small and at the bottom.

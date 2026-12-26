@@ -17,13 +17,14 @@ import Menu from './ui/Menu';
 import Tap from './ui/Tap';
 import {colors, EASE, edge, motion, radius, size, type} from './theme';
 
-/** `film`: a player is on show. A toast stands where the film's own news does, clear of the subtitles. */
-export default function PhoneOverlays({film}: {film: boolean}) {
+/** `film`: a player is on show. A toast stands where the film's own news does, clear of the subtitles.
+ *  `foot`: what a page without the dock leaves free below. */
+export default function PhoneOverlays({film, foot}: {film?: boolean; foot?: number}) {
   return (
     <>
       <Panels />
       <UpdateSheet />
-      <Toasts film={film} />
+      <Toasts film={film} foot={foot} />
     </>
   );
 }
@@ -82,13 +83,13 @@ const after = (then?: () => void) => () => {
   then?.();
 };
 
-function Toasts({film}: {film: boolean}) {
+function Toasts({film, foot}: {film?: boolean; foot?: number}) {
   const list = useToasts();
   const place = usePlace();
   const dock = useDockHeight();
   const above = useAboveDock();
   return (
-    <View pointerEvents="box-none" style={[s.toasts, film ? {top: place.top + KEY + 8, left: place.side, right: place.side, alignItems: 'flex-start'} : {bottom: dock + 24 + above}]}>
+    <View pointerEvents="box-none" style={[s.toasts, film ? {top: place.top + KEY + 8, left: place.side, right: place.side, alignItems: 'flex-start'} : {bottom: foot == null ? dock + 24 + above : foot + 24}]}>
       {list.map(t => (
         <Toast key={t.id} {...t} from={film ? -10 : 16} />
       ))}
