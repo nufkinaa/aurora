@@ -56,7 +56,11 @@ const record = async (page) => {
   page.on("request", (req) => {
     const path = req.url().replace(/^https?:\/\/[^/]+/, "");
     if (!path.startsWith("/api/") || req.method() !== "GET") return;
-    log.asked.push({ path, early: req.headers()["x-early"] === "1", token: !!req.headers()["x-profile-token"] });
+    const early = req.headers()["x-early"] === "1";
+    // (a page's early questions are the first it asks: what stands before them came from the page before,
+    // which was told "your profile was saved" in its last moments)
+    if (early && !log.asked.some((a) => a.early)) log.asked.length = 0;
+    log.asked.push({ path, early, token: !!req.headers()["x-profile-token"] });
   });
   page.on("response", (res) => {
     if (res.status() === 401) log.refused.push(res.url().replace(/^https?:\/\/[^/]+/, ""));
