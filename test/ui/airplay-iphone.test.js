@@ -49,6 +49,35 @@ const asIPhone = (page) => page.addInitScript((ua) => {
   });
   HTMLMediaElement.prototype.webkitShowPlaybackTargetPicker = function () { window.__air.picker++; };
 }, MATAN_UA);
+// What Safari makes of a playlist with subtitles, and Chrome does not: a track of its own per subtitle, by
+// the name the playlist gives it, on the element a moment after the film's address (and all it gives a
+// TV is the first track that is "showing"). In Safari they go with the address; Chrome keeps what a page
+// added for good, so the same ones serve the next playlist, switched off in between.
+const safariTracks = (page) => page.addInitScript(() => {
+  window.__tv = [];
+  const made = new Map();
+  document.addEventListener("loadedmetadata", async (e) => {
+    const v = e.target;
+    window.__tv = [];
+    for (const t of made.values()) t.mode = "disabled";
+    const src = v.getAttribute("src") || "";
+    if (!/\/stream\/airplay\//.test(src)) return;
+    const names = [...(await (await fetch(new URL(src).pathname + new URL(src).search)).text()).matchAll(/TYPE=SUBTITLES[^\n]*NAME="([^"]*)"/g)].map((m) => m[1]);
+    if (v.getAttribute("src") !== src) return;
+    window.__tv = names.map((n) => made.get(n) || made.set(n, v.addTextTrack("subtitles", n, "")).get(n));
+    // (its own pick, by the language of the phone: whatever comes first here)
+    window.__tv[window.__tv.length - 1].mode = "showing";
+  }, true);
+});
+// Which of the TV's subtitles are on, and what this page's own tracks are doing.
+const subsNow = (page) => page.evaluate(() => {
+  const els = [...document.querySelectorAll(".player video track")];
+  return {
+    tv: window.__tv.filter((t) => t.mode === "showing").map((t) => t.label),
+    here: els.filter((t) => t.track.mode === "showing").map((t) => t.label),
+    handed: els.filter((t) => t.hasAttribute("src")).length,
+  };
+});
 const tvInReach = (page) => page.evaluate(() => {
   const e = new Event("webkitplaybacktargetavailabilitychanged");
   e.availability = "available";
@@ -313,6 +342,63 @@ ui.test("an iPhone that had a TV near lately starts on the twin, and stays on it
     assert.equal(srcs.length, 1, srcs.join("\n"));
     assert.match(srcs[0], /\/air\/[^/]+\/stream\/transcode\//);
     assert.equal(marks.named("start-kick").length, 1);
+  } finally {
+    await setMode(api, "open");
+  }
+});
+
+ui.test("subtitles on a TV: the one chosen on the phone is switched on among the TV's own, and none of the page's are handed to it; back on the phone, the page's own", {
+  viewport: IPHONE,
+  allow: [WALL_401],
+}, async ({ page, context, srv, api, lib, profiles, signIn, t }) => {
+  const p = profiles.viewer;
+  await signIn(p); // (asked while the server is still open)
+  await setMode(api, "closed");
+  try {
+    const sid = await cookieSignIn(srv, context, p);
+    const lan = await lanThrough(srv, context, sid, lib.film2.id);
+    if (!lan) return void t.skip("this machine has no home-network address for a TV to reach");
+    await asIPhone(page);
+    await safariTracks(page);
+    const marks = player.marks(page);
+    await player.open(page, srv, lib.film2.id, { min: 1 });
+    await player.pick(page, "Subtitles", "English");
+    await page.waitForFunction(() => document.querySelectorAll(".player video track[src]").length === 1, null, { timeout: 15000 });
+    assert.deepEqual(await subsNow(page), { tv: [], here: ["English"], handed: 1 });
+    await tvInReach(page);
+    await wireless(page, true);
+    const settled = (want, words) => page.waitForFunction((want) => {
+      const on = (window.__tv || []).filter((t) => t.mode === "showing").map((t) => t.label);
+      return document.querySelector(".player video").readyState >= 1 && JSON.stringify(on) === JSON.stringify(want);
+    }, want, { timeout: 15000 }).catch(async () => assert.fail(`${words}: ${JSON.stringify(await subsNow(page))}`));
+
+    // the TV's English is on, and the page's own is neither on nor handed over
+    await settled(["English"], "English on the TV");
+    const said = await marks.wait((m) => m.name === "airplay" && /^subs-/.test(m.did || ""), 10000, "what became of it");
+    assert.equal(said.did, "subs-on");
+    assert.deepEqual(await subsNow(page), { tv: ["English"], here: [], handed: 0 });
+
+    // another one, chosen on the phone while the TV plays
+    await player.pick(page, "Subtitles", "Hebrew");
+    await page.waitForFunction(() => /[?&]sub=1&/.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 10000 });
+    await settled(["Hebrew"], "Hebrew on the TV");
+    await page.waitForTimeout(800); // (and it stays so)
+    assert.deepEqual(await subsNow(page), { tv: ["Hebrew"], here: [], handed: 0 });
+
+    // none
+    await player.pick(page, "Subtitles", "Off");
+    await page.waitForFunction(() => !/\/stream\/airplay\//.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 10000 });
+    assert.deepEqual(await subsNow(page), { tv: [], here: [], handed: 0 });
+
+    // on again, and AirPlay ends: the page's own, with its lines
+    await player.pick(page, "Subtitles", "Hebrew");
+    await settled(["Hebrew"], "Hebrew on the TV again");
+    await wireless(page, false);
+    await page.waitForFunction(() => {
+      const t = [...document.querySelectorAll(".player video track")].filter((x) => x.track.mode === "showing");
+      return t.length === 1 && t[0].label === "Hebrew" && t[0].track.cues && t[0].track.cues.length > 0;
+    }, null, { timeout: 25000 });
+    assert.equal(await page.locator(".player .player-error").count(), 0);
   } finally {
     await setMode(api, "open");
   }

@@ -11,6 +11,7 @@ import { savedDelay, saveDelay } from "../subdelay.js";
 import { playerPrefs } from "../store.js";
 import { profilePick } from "./picks.js";
 import { trackSrcOf, armTrackSrc } from "./cuelook.js";
+import { subName } from "../airplay.js";
 
 export const addSubtitles = (player) => {
   const { subsAbort, armSubs, item, isTorrent, video, remoteStart } = player;
@@ -88,10 +89,54 @@ export const addSubtitles = (player) => {
     (trackEl.readyState === 2 || trackEl.readyState === 3) &&
     (!trackEl.track.cues || trackEl.track.cues.length === 0);
 
+  // ON A TV (AirPlay). Safari gives the TV one subtitle: the first of the element's tracks that is
+  // "showing", none when none is. The tracks this page adds are texts inside this device (blob:),
+  // which no TV can open; the ones a TV can came with its playlist (js/airplay.js). So while the film
+  // is on a TV the one chosen here is switched on among those, and this page's own are all off.
+  const elTracks = () => [...video.querySelectorAll("track")];
+  let tvTurns = 0; // (Safari may set them its own way as they arrive: put right, and never without end)
+  let tvSaid = null;
+  const showOnTv = () => {
+    const mine = new Set(elTracks().map((t) => t.track));
+    const theirs = [...video.textTracks].filter((t) => !mine.has(t) && t.kind !== "metadata");
+    const t = player.activeTrack >= 0 ? (item.subtitles || [])[player.activeTrack] : null;
+    // (the playlist names the chosen one first)
+    const want = (t && (theirs.find((x) => x.label === subName(t.label)) || theirs[0])) || null;
+    for (const x of video.textTracks) {
+      const mode = x === want ? "showing" : "disabled";
+      if (x.mode !== mode) x.mode = mode;
+    }
+    return !want ? "subs-none" : want.label === subName(t.label) ? "subs-on" : "subs-first";
+  };
+  const showAgain = () => { if (player.onAir() && tvTurns++ < 20) showOnTv(); };
+  // The film goes to a TV, or comes back.
+  player.subsOnTv = (on) => {
+    tvTurns = 0;
+    if (!on) return player.activeTrack >= 0 ? selectTrack(player.activeTrack) : undefined;
+    showOnTv();
+    // Safari hands the TV the address of every track that has one, with the film's: these it could not open
+    for (const t of elTracks()) {
+      const src = t.getAttribute("src");
+      if (!src || !t.getAttribute("data-src") || !/^blob:/i.test(src)) continue;
+      appliedOffset.delete(t.track);
+      t.removeAttribute("src");
+      if (src !== t.getAttribute("data-src")) { try { URL.revokeObjectURL(src); } catch {} }
+    }
+  };
+
   const selectTrack = player.selectTrack = (idx) => {
     const tracks = video.textTracks;
     { const t = idx >= 0 ? (item.subtitles || [])[idx] : null; trail("play", { e: "subtitles", v: idx < 0 ? "off" : (t && !item._local && (t.label || t.lang)) || `track ${idx + 1}` }); } // [report trail]
-    if (idx >= 0) armSubs([...video.querySelectorAll("track")][idx]);
+    if (player.onAir()) {
+      player.activeTrack = idx;
+      tvTurns = 0;
+      showOnTv();
+      // (what became of it, a few seconds in: nobody here sees the TV)
+      clearTimeout(tvSaid);
+      if (idx >= 0) tvSaid = setTimeout(() => { if (!player.exited && player.onAir()) player.mark("airplay", { did: showOnTv() }); }, 4000);
+      return player.paintPanel();
+    }
+    if (idx >= 0) armSubs(elTracks()[idx]);
     for (let i = 0; i < tracks.length; i++) {
       tracks[i].mode = i === idx ? "showing" : "disabled";
     }
@@ -101,7 +146,7 @@ export const addSubtitles = (player) => {
     // retry.
     if (idx >= 0)
       setTimeout(() => {
-        const trackEl = [...video.querySelectorAll("track")][idx];
+        const trackEl = elTracks()[idx];
         if (settledEmpty(trackEl)) {
           reloadTrackEl(trackEl);
         } else {
@@ -116,6 +161,7 @@ export const addSubtitles = (player) => {
   let enforcingTracks = false;
   const enforceSingleSub = () => {
     if (enforcingTracks) return;
+    if (player.onAir()) return showAgain();
     const tt = video.textTracks;
     const showing = [];
     for (let i = 0; i < tt.length; i++)
@@ -129,6 +175,8 @@ export const addSubtitles = (player) => {
     enforcingTracks = false;
   };
   video.textTracks.addEventListener("change", enforceSingleSub);
+  // (the TV's own come a moment after the film's address is on the element)
+  video.textTracks.addEventListener("addtrack", showAgain);
   // A track switched on by something else (the browser's menu, AirPlay) gets its address then,
   // see armTrackSrc. hls.js flips every track for a moment while clearing cues; those read
   // "disabled" again by now.
@@ -406,6 +454,7 @@ export const addSubtitles = (player) => {
     const overruled = player.subsPickedByHand || mine === "off" || (mine && mine !== want && bestTrackIndex(item.subtitles || [], mine) >= 0);
     if (i >= 0 && !overruled && i !== player.activeTrack) {
       selectTrack(i);
+      if (player.air) player.air.subtitle();
       player.note(words);
     }
   };

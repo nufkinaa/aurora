@@ -12,6 +12,7 @@ file's git history.
 - **"Choose together" stands right by "Help me choose" on the TV and in the phone app too:** in the TV's side menu, in Search, and at the end of the phone's Home.
 - **On an Android phone, what you downloaded has its real page.** A poster on Downloads opens the movie's or the show's own page: the picture, the story, who is in it and every season with its episodes. It works without a connection too: what is on this phone plays, and the other episodes say that they aren't here.
 - A download that lost the connection just as it was done no longer stays without its picture or its subtitles.
+- **Subtitles over AirPlay.** With a movie sent from an iPhone to an Apple TV, the subtitle chosen on the phone was switched on for the phone alone, and the TV showed none. Now it is the TV's that is switched on, also when you choose another one while the movie plays, and when one arrives in your language halfway.
 
 ## 1.21.4 — 2026-12-26
 

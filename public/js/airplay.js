@@ -55,6 +55,10 @@ export const MESSAGES = {
 // the list here keeps the order it was opened with, and what lands later goes to its end.
 const ownSubKey = (t) => (/^\/stream\/(?:subtitle|embedded\/[^/]+)\/([A-Za-z0-9_-]{1,64})(?:[?#]|$)/.exec((t && t.url) || "") || [])[1] || null;
 
+// A subtitle's name in the playlist a TV gets (routes/stream.js airLabel): what Safari then calls the
+// track it makes of it, and how the player finds it again (js/player/subtitles.js, "ON A TV").
+export const subName = (label) => String(label || "Subtitles").replace(/["\r\n]/g, "'").slice(0, 60);
+
 // The stream the RECEIVER should play for this title: { path, type, kind: "direct" | "hls" } or
 // { error, message }. `audioIdx` the sound playing here, `subIdx` the subtitle (-1 none),
 // `simple` the full H.264 encode for a TV that cannot decode the file's own video (null when

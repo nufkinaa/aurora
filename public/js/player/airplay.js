@@ -120,7 +120,7 @@ export const addAirplay = (player) => {
       toast: (text, _icon, action) => player.note(text, action ? { label: action.label, run: action.onClick, ms: 10000 } : {}),
       track: (f) => track("feat", { f }),
       onAvailable: (on) => player.paintCast({ air: !!on }),
-      onActive: (on) => player.paintCast({ onAir: !!on }),
+      onActive: (on) => { player.paintCast({ onAir: !!on }); player.subsOnTv(!!on); },
     },
   });
 };

@@ -929,8 +929,10 @@ router.get("/stream/transcode/:id/:ss/:file", (req, res) => {
 // jit stream (exactly the playlist the player would name — the same query,
 // passed through) as its one variant, and every subtitle of the title as a
 // WebVTT rendition the receiver's own subtitle menu offers.
-//   ?sub=<n>   the one showing on the sender: DEFAULT=YES (the receiver
-//              starts with it on); the rest AUTOSELECT=YES, DEFAULT=NO
+//   ?sub=<n>   the one showing on the sender: first, and DEFAULT=YES (the
+//              receiver starts with it on). Of the rest one per language is
+//              AUTOSELECT=YES, and none of the chosen one's: a receiver that
+//              picks by language picks that one
 //   &s=<key>   the same one by its own name (airSubKey): the sender's list keeps the order it
 //              was opened with, this one's changes. Without it (an older page): its place
 // Each subtitle is ONE segment as long as the film; its cues are timed from
@@ -994,11 +996,14 @@ router.get("/stream/airplay/:id/master.m3u8", async (req, res) => {
   const bandwidth = Math.ceil(v === "copy" && fileBps > 0 ? fileBps * 1.25 + airSound.kbps * 1000 : 12000000);
   const rung = await airVariant({ ...entry, id: req.params.id }, v);
   const lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-INDEPENDENT-SEGMENTS"];
-  subs.forEach((s, i) => {
+  const spoken = new Set();
+  const chosenFirst = subs.map((s, i) => ({ s, i })).sort((a, b) => (b.i === def) - (a.i === def));
+  chosenFirst.forEach(({ s, i }) => {
     // LANGUAGE from the track's language (media/subnames.js: ISO 639-1, or
     // the 3-letter code) so the receiver's own menu and auto-pick know it
     const lang = /^[a-z]{2,3}$/i.test(String(s.lang || "")) ? `,LANGUAGE="${String(s.lang).toLowerCase()}"` : "";
-    lines.push(`#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="${airLabel(s.label)}"${lang},DEFAULT=${i === def ? "YES" : "NO"},AUTOSELECT=YES,FORCED=NO,URI="sub/${i}.m3u8?s=${encodeURIComponent(airSubKey(s))}"`);
+    lines.push(`#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="${airLabel(s.label)}"${lang},DEFAULT=${i === def ? "YES" : "NO"},AUTOSELECT=${spoken.has(lang) ? "NO" : "YES"},FORCED=NO,URI="sub/${i}.m3u8?s=${encodeURIComponent(airSubKey(s))}"`);
+    spoken.add(lang);
   });
   const attrs = [`BANDWIDTH=${bandwidth}`];
   if (rung && rung.w > 0 && rung.h > 0) attrs.push(`RESOLUTION=${rung.w}x${rung.h}`);

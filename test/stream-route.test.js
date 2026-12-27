@@ -219,6 +219,18 @@ test("AirPlay: a subtitle that lands while an Apple TV plays does not change wha
   const first = async (q) => /NAME="([^"]*)"[^\n]*DEFAULT=YES/.exec((await get(`/stream/airplay/${id}/master.m3u8?v=copy&${q}`)).text)?.[1];
   for (const [i, { name, uri }] of before.entries()) assert.equal(await first(`sub=${i}&s=${/s=([\w-]+)/.exec(uri)[1]}`), name);
   assert.ok(await first("sub=1"), "an older page says its place alone");
+  // the chosen one leads the list, and is the only one of its language a TV may pick by itself
+  srt("fr.forced", "Bonsoir");
+  scanner.scan();
+  const french = (await menu()).filter((m) => /^French/.test(m.name));
+  assert.equal(french.length, 2);
+  for (const { name, uri } of french) {
+    const lines = (await get(`/stream/airplay/${id}/master.m3u8?v=copy&sub=0&s=${/s=([\w-]+)/.exec(uri)[1]}`)).text.split("\n").filter((l) => /TYPE=SUBTITLES/.test(l));
+    assert.equal(lines.length, 5);
+    assert.ok(lines[0].includes(`NAME="${name}"`) && /DEFAULT=YES,AUTOSELECT=YES/.test(lines[0]), lines[0]);
+    assert.equal(lines.filter((l) => /NAME="French/.test(l) && /AUTOSELECT=YES/.test(l)).length, 1);
+    assert.equal(lines.filter((l) => /AUTOSELECT=YES/.test(l)).length, 4, "one per language");
+  }
   // (a master from before this version named them by their place alone)
   assert.match(await words("sub/0.m3u8"), /-->/);
 });
